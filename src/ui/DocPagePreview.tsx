@@ -19,7 +19,7 @@ import { sanitizeMediaUrl } from "../lib/mediaUrl";
  * en el editor (las piezas `StudioBlock*` de @polimake/ui), maquetados a ancho
  * de página real y escalados al de la tesela.
  *
- * - Con el título arriba, a un tamaño que quepa en la hoja (`pageWidth`).
+ * - Con el título arriba, lo más grande de la hoja; los encabezados del texto, por debajo.
  * - Todo recto: ni la hoja ni lo de dentro (notas, código, casillas) lleva esquinas redondas.
  * - Sin editor a propósito: una rejilla puede tener decenas de teselas.
  * - Decorativa (`aria-hidden`) y sin nada interactivo (ni enlaces, ni casillas,
@@ -238,10 +238,16 @@ export interface DocPagePreviewProps {
   className?: string;
 }
 
-/** El título: 40 px a ancho de editor (760), proporcional en una hoja más estrecha, nunca menos de 22. */
-function titleSize(pageWidth: number): number {
-  return Math.max(22, Math.round((40 * pageWidth) / PAGE_WIDTH));
-}
+/**
+ * La escala de la miniatura. En el editor el título y un H1 miden lo mismo (40 px) y
+ * el texto 16; en una hoja estrecha eso deja los encabezados enormes. Aquí el título
+ * manda (es lo más grande) y los encabezados bajan por debajo de él, con menos aire.
+ */
+const TITLE_PX = 30;
+const SCALE =
+  "[&_[data-variant=h1]]:!mt-4 [&_[data-variant=h1]]:!text-[24px] " +
+  "[&_[data-variant=h2]]:!mt-3 [&_[data-variant=h2]]:!text-[20px] " +
+  "[&_[data-variant=h3]]:!mt-2 [&_[data-variant=h3]]:!text-[17px]";
 
 export function DocPagePreview({ title, untitledLabel, blocks, pageWidth = PAGE_WIDTH, className }: DocPagePreviewProps) {
   const frameRef = React.useRef<HTMLDivElement | null>(null);
@@ -274,23 +280,24 @@ export function DocPagePreview({ title, untitledLabel, blocks, pageWidth = PAGE_
         .join(" ")}
     >
       <div
-        className="origin-top-left px-10 pb-10 pt-12 text-base leading-[1.7] text-foreground"
+        className={`origin-top-left px-8 pb-8 pt-9 text-base leading-[1.6] text-foreground ${SCALE}`}
         style={{
           width: pageWidth,
           transform: `scale(${scale})`,
           visibility: scale > 0 ? "visible" : "hidden",
         }}
       >
-        <h1
+        <p
+          data-slot="doc-page-preview-title"
           className={
-            "font-brand-serif font-normal leading-[1.1] tracking-tight " +
+            "font-brand-serif font-normal leading-[1.15] tracking-tight " +
             (title ? "text-foreground" : "text-muted-foreground/40")
           }
-          style={{ fontSize: titleSize(pageWidth) }}
+          style={{ fontSize: TITLE_PX }}
         >
           {title || untitledLabel}
-        </h1>
-        <div className="pt-4">{blocks.map((block, index) => renderBlock(block, index))}</div>
+        </p>
+        <div className="pt-2">{blocks.map((block, index) => renderBlock(block, index))}</div>
       </div>
     </div>
   );

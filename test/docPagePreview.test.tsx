@@ -27,7 +27,7 @@ it("pinta el título y los bloques con las piezas del editor, sin nada interacti
   const page = container.querySelector('[data-slot="doc-page-preview"]')!;
   expect(page.getAttribute("aria-hidden")).toBe("true");
 
-  expect(page.querySelector("h1")?.textContent).toBe("Guion");
+  expect(page.querySelector('[data-slot="doc-page-preview-title"]')?.textContent).toBe("Guion");
   expect(page.querySelector("h2")?.textContent).toBe("Plan de marzo");
   expect(page.querySelector("strong")?.textContent).toBe("en negrita");
   expect(page.querySelector("blockquote")?.textContent).toBe("una cita");
@@ -56,10 +56,13 @@ it("todo recto: la hoja quita las esquinas redondas de todo lo de dentro", () =>
   expect(page.className).toContain("[&_*]:!rounded-none");
 });
 
-it("sin título enseña el marcador apagado, a un tamaño que quepa", () => {
+it("sin título enseña el marcador apagado, y el título es lo más grande de la hoja", () => {
   const { container } = render(<DocPagePreview title="" untitledLabel="Sin título" blocks={[]} pageWidth={300} />);
-  const h1 = container.querySelector("h1")!;
-  expect(h1.textContent).toBe("Sin título");
-  expect(h1.className).toContain("text-muted-foreground");
-  expect(h1.style.fontSize).toBe("22px");
+  const title = container.querySelector<HTMLElement>('[data-slot="doc-page-preview-title"]')!;
+  expect(title.textContent).toBe("Sin título");
+  expect(title.className).toContain("text-muted-foreground");
+  expect(title.style.fontSize).toBe("30px");
+  // Los encabezados del texto van por debajo del título (h1 24, h2 20, h3 17).
+  const page = container.querySelector('[data-slot="doc-page-preview"]')!;
+  expect(page.innerHTML).toContain("!text-[24px]");
 });
