@@ -10,6 +10,7 @@ import type { BlockHost } from "./lib/catalogue";
 import { EMPTY_DOC, docOf, type BlockDoc } from "./lib/doc";
 import { buildBlockEditorExtensions } from "./lib/extensions";
 import { buildMmMediaNode } from "./lib/mmMedia";
+import { useZoomDeHoja } from "./lib/zoom";
 import { BlockHandle } from "./ui/BlockHandle";
 import { FloatingToolbar } from "./ui/FloatingToolbar";
 import { InsertBlockMenu, SlashMenu } from "./ui/SlashMenu";
@@ -149,6 +150,8 @@ function Editor({
   t,
 }: Omit<BlockEditorProps, "idioma" | "t"> & { t: Traducir }) {
   const containerRef = React.useRef<HTMLDivElement>(null);
+  // Ctrl/Cmd + rueda, pellizcar o Ctrl/Cmd +/−/0: zoom del documento, no de la página.
+  useZoomDeHoja(containerRef);
   const label = placeholder ?? t("blockEditor.placeholder");
 
   const onChangeRef = React.useRef(onChange);

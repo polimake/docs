@@ -18,7 +18,7 @@ vivo (se quitó en studio#492).
 |---|---|
 | `@pm/docs` | `BlockEditor` y todo lo demás |
 | `@pm/docs/headless` | Formato y conversores, sin pintar: `markdownToDoc`, `docToMarkdown`, `htmlToDoc`, `buildMmMediaNode`, `DOC_SCHEMA_VERSION`, `EMPTY_DOC`, `docOf` |
-| `@pm/docs/preview` | `DocPagePreview` (miniatura de la hoja) sin arrastrar el editor |
+| `@pm/docs/preview` | `DocPagePreview` (miniatura de la hoja, sin título y toda recta) sin arrastrar el editor |
 
 Se publica en **fuente** (`src/*.ts`): la app lo transpila (`transpilePackages`
 en Next, o Vite tal cual).
@@ -47,6 +47,9 @@ import { BlockEditor, markdownToDoc, type BlockEditorHandle } from "@pm/docs";
 
 - `initialValue` y los textos solo cuentan al nacer: para re-sembrar, re-montar con `key`.
 - `readOnly`, `placeholder`, `className` y `header` (lo que va encima del texto, como el título).
+- **Zoom del documento**: con el editor montado, Ctrl/Cmd + rueda, pellizcar en el
+  trackpad y Ctrl/Cmd + `+` `−` `0` agrandan solo la hoja (o el título y el texto
+  en `column`), desde el centro, y no la página entera (`lib/zoom.ts`, del 50 % al 300 %).
 
 ### `media` (opcional): la biblioteca del anfitrión
 
