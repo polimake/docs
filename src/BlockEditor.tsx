@@ -9,6 +9,7 @@ import { TextosProvider, crearTraducir, type Idioma, type Traducir } from "./tex
 import type { BlockHost } from "./lib/catalogue";
 import { EMPTY_DOC, docOf, type BlockDoc } from "./lib/doc";
 import { buildBlockEditorExtensions } from "./lib/extensions";
+import { tidyMarkdown } from "./lib/markdown";
 import { buildMmMediaNode } from "./lib/mmMedia";
 import { useZoomDeHoja } from "./lib/zoom";
 import { BlockHandle } from "./ui/BlockHandle";
@@ -192,7 +193,7 @@ function Editor({
       getDoc: () => editor.getJSON().content ?? EMPTY_DOC,
       getMarkdown: () => {
         try {
-          return editor.getMarkdown();
+          return tidyMarkdown(editor.getMarkdown());
         } catch {
           return "";
         }
