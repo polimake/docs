@@ -1,0 +1,202 @@
+"use client";
+
+import * as React from "react";
+import type { Editor } from "@tiptap/core";
+import { NodeSelection, Selection } from "@tiptap/pm/state";
+import type { EditorView } from "@tiptap/pm/view";
+import { StudioFloatingBlockHandle } from "@polimake/ui";
+import { useTextos } from "../textos";
+
+/** Un bloque de primer nivel: dónde está en el documento y su caja en el contenedor. */
+interface Target {
+  pos: number;
+  index: number;
+  top: number;
+  left: number;
+  height: number;
+}
+
+interface Block {
+  pos: number;
+  index: number;
+  dom: HTMLElement;
+}
+
+/** El bloque de primer nivel número `index`, con su elemento. */
+function blockAt(view: EditorView, index: number): Block | null {
+  const { doc } = view.state;
+  if (index < 0 || index >= doc.childCount) return null;
+  const pos = doc.resolve(0).posAtIndex(index);
+  const dom = view.nodeDOM(pos);
+  return dom instanceof HTMLElement ? { pos, index, dom } : null;
+}
+
+/** Margen (px) por encima y por debajo de un bloque que aún cuenta como suyo. */
+const SLACK = 4;
+
+/**
+ * El bloque de primer nivel que cae a la altura `y` (coordenadas de ventana).
+ * Van uno debajo de otro: se busca por mitades, midiendo unos pocos bloques y
+ * no todos (se llama al mover el puntero).
+ */
+function blockAtY(view: EditorView, y: number): Block | null {
+  let low = 0;
+  let high = view.state.doc.childCount - 1;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    const block = blockAt(view, middle);
+    if (!block) return null;
+    const rect = block.dom.getBoundingClientRect();
+    if (y < rect.top - SLACK) high = middle - 1;
+    else if (y > rect.bottom + SLACK) low = middle + 1;
+    else return block;
+  }
+  return null;
+}
+
+/**
+ * El asa de arrastre (estilo Notion): UNA sola, del kit, que se coloca junto al
+ * bloque de primer nivel que hay bajo el puntero (o el del cursor, al teclear).
+ * Arrastrarla mueve el bloque (la caída la hace ProseMirror, con su línea);
+ * su menú lo sube o lo baja, también sin ratón.
+ *
+ * Se queda en el último bloque al salir el puntero o perder el foco el texto
+ * (abrir su menú le quita el foco): solo deja de verse.
+ */
+export function BlockHandle({
+  editor,
+  containerRef,
+}: {
+  editor: Editor;
+  containerRef: React.RefObject<HTMLElement | null>;
+}) {
+  const { t } = useTextos();
+  const [target, setTarget] = React.useState<Target | null>(null);
+  const [shown, setShown] = React.useState(false);
+  const [dragging, setDragging] = React.useState(false);
+  const [handle, setHandle] = React.useState<HTMLButtonElement | null>(null);
+  const targetRef = React.useRef(target);
+  targetRef.current = target;
+  const draggingRef = React.useRef(dragging);
+  draggingRef.current = dragging;
+
+  // Todo lo que puede mover el asa (el puntero, el desplazamiento, cada cambio
+  // del editor: texto, cursor, foco) pide UNA medida para el próximo fotograma.
+  React.useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    let pointerY: number | null = null;
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      setShown(pointerY !== null || editor.isFocused);
+      if (draggingRef.current) return;
+      const { view } = editor;
+      const block =
+        (pointerY !== null ? blockAtY(view, pointerY) : null) ??
+        (editor.isFocused ? blockAt(view, view.state.selection.$from.index(0)) : null);
+      if (!block) return;
+      const box = container.getBoundingClientRect();
+      const rect = block.dom.getBoundingClientRect();
+      const next: Target = {
+        pos: block.pos,
+        index: block.index,
+        top: rect.top - box.top + container.scrollTop,
+        left: rect.left - box.left + container.scrollLeft,
+        height: rect.height,
+      };
+      setTarget((current) =>
+        current && (Object.keys(next) as (keyof Target)[]).every((key) => current[key] === next[key])
+          ? current
+          : next
+      );
+    };
+    const schedule = () => {
+      frame ||= requestAnimationFrame(measure);
+    };
+    const onMove = (event: PointerEvent) => {
+      if (event.pointerType === "touch") return;
+      pointerY = event.clientY;
+      schedule();
+    };
+    const onLeave = () => {
+      pointerY = null;
+      schedule();
+    };
+    container.addEventListener("pointermove", onMove);
+    container.addEventListener("pointerleave", onLeave);
+    container.addEventListener("scroll", schedule, true);
+    window.addEventListener("resize", schedule);
+    editor.on("transaction", schedule);
+    schedule();
+    return () => {
+      cancelAnimationFrame(frame);
+      container.removeEventListener("pointermove", onMove);
+      container.removeEventListener("pointerleave", onLeave);
+      container.removeEventListener("scroll", schedule, true);
+      window.removeEventListener("resize", schedule);
+      editor.off("transaction", schedule);
+    };
+  }, [editor, containerRef]);
+
+  // Arrastre nativo: el bloque entero como selección de nodo; ProseMirror lo
+  // suelta donde caiga y borra el original (`move`).
+  React.useEffect(() => {
+    if (!handle) return;
+    handle.draggable = true;
+    const onDragStart = (event: DragEvent) => {
+      const current = targetRef.current;
+      const { view } = editor;
+      const node = current ? view.state.doc.nodeAt(current.pos) : null;
+      if (!current || !node || !event.dataTransfer) return;
+      const selection = NodeSelection.create(view.state.doc, current.pos);
+      view.dispatch(view.state.tr.setSelection(selection));
+      event.dataTransfer.clearData();
+      event.dataTransfer.setData("text/plain", node.textContent);
+      event.dataTransfer.effectAllowed = "move";
+      const dom = view.nodeDOM(current.pos);
+      if (dom instanceof HTMLElement) event.dataTransfer.setDragImage(dom, 0, 0);
+      view.dragging = { slice: selection.content(), move: true };
+      setDragging(true);
+    };
+    const onDragEnd = () => setDragging(false);
+    handle.addEventListener("dragstart", onDragStart);
+    handle.addEventListener("dragend", onDragEnd);
+    return () => {
+      handle.removeEventListener("dragstart", onDragStart);
+      handle.removeEventListener("dragend", onDragEnd);
+    };
+  }, [editor, handle]);
+
+  /** Cambia el bloque por su vecino de arriba (-1) o de abajo (1); el cursor va con él. */
+  const move = (offset: -1 | 1) => {
+    const current = targetRef.current;
+    const { state, view } = editor;
+    const node = current ? state.doc.nodeAt(current.pos) : null;
+    const neighbour = current ? state.doc.maybeChild(current.index + offset) : null;
+    if (!current || !node || !neighbour) return;
+    const tr = state.tr.delete(current.pos, current.pos + node.nodeSize);
+    const at = current.pos + offset * neighbour.nodeSize;
+    tr.insert(at, node).setSelection(Selection.near(tr.doc.resolve(at), 1));
+    view.dispatch(tr.scrollIntoView());
+    editor.commands.focus();
+  };
+
+  const count = editor.state.doc.childCount;
+  if (!target || target.index >= count) return null;
+  return (
+    <StudioFloatingBlockHandle
+      position={target}
+      handleRef={setHandle}
+      visible={shown}
+      dragging={dragging}
+      labels={{
+        handle: t("blockEditor.blockActions"),
+        moveUp: t("blockEditor.moveUp"),
+        moveDown: t("blockEditor.moveDown"),
+      }}
+      onMoveUp={target.index > 0 ? () => move(-1) : undefined}
+      onMoveDown={target.index < count - 1 ? () => move(1) : undefined}
+    />
+  );
+}

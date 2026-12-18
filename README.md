@@ -1,0 +1,89 @@
+# @pm/docs
+
+El editor de documentos de Polimake, sobre **Tiptap 3** (MIT). Lo consumen
+**Studio** (`polimake/studio`) y el **escritorio** (`polimake/desktop`), cada uno
+como submódulo en `packages/docs`, igual que el lienzo (`polimake/canvas`).
+Lo que es del editor se cambia aquí y se empuja **antes** que la app que lo
+consume, y luego se sube el puntero del submódulo.
+
+Bloques: texto, encabezados 1–3, listas (viñetas, numerada, tareas),
+desplegable, nota destacada, cita, divisor, tabla y bloques de Media (foto o
+vídeo de la biblioteca). Menú «/», «Insertar bloque», barra flotante de
+formato con enlace, asa para arrastrar o mover bloques. Sin colaboración en
+vivo (se quitó en studio#492).
+
+## Entradas
+
+| Import | Qué trae |
+|---|---|
+| `@pm/docs` | `BlockEditor` y todo lo demás |
+| `@pm/docs/headless` | Formato y conversores, sin pintar: `markdownToDoc`, `docToMarkdown`, `htmlToDoc`, `buildMmMediaNode`, `DOC_SCHEMA_VERSION`, `EMPTY_DOC`, `docOf` |
+| `@pm/docs/preview` | `DocPagePreview` (miniatura de la hoja) sin arrastrar el editor |
+
+Se publica en **fuente** (`src/*.ts`): la app lo transpila (`transpilePackages`
+en Next, o Vite tal cual).
+
+## Formato
+
+Un documento es la lista de bloques de primer nivel de Tiptap (`doc.content`),
+tal cual se guarda en `doc_json` de Studio con `schema_version = 2`
+(`DOC_SCHEMA_VERSION`). El Markdown (`getMarkdown()` o `docToMarkdown`) es
+la copia legible (`markdown_cache` en Studio, el `.md` en el escritorio).
+
+## `BlockEditor`
+
+```tsx
+import { BlockEditor, markdownToDoc, type BlockEditorHandle } from "@pm/docs";
+
+<BlockEditor
+  initialValue={markdownToDoc(md)}          // o los bloques guardados
+  onChange={() => marcarSinGuardar()}
+  onEditorReady={(h: BlockEditorHandle) => (editor.current = h)} // getDoc(), getMarkdown(), focusStart()
+  surface="page"                            // "column" (pestaña) | "page" (hoja)
+  idioma="es"                               // textos del paquete: "es" | "en"
+  media={null}                              // sin biblioteca: no hay bloques de foto ni vídeo
+/>
+```
+
+- `initialValue` y los textos solo cuentan al nacer: para re-sembrar, re-montar con `key`.
+- `readOnly`, `placeholder`, `className` y `header` (lo que va encima del texto, como el título).
+
+### `media` (opcional): la biblioteca del anfitrión
+
+```ts
+interface DocsMedia {
+  renderPicker(p: { kind: "image" | "video"; title: string;
+                    onPick(file: DocsMediaFile): void; onClose(): void }): ReactNode;
+  usePaste?(p: { enabled: boolean; within: RefObject<HTMLElement | null>;
+                 onNotice(n: string | null): void; onFiles(files: DocsMediaFile[]): void }): void; // hook
+  resolveUrl?(url: string): string;
+}
+```
+
+Sin `media` el catálogo no ofrece fotos ni vídeos; los bloques que ya haya se
+siguen viendo (sus URLs se sanean: solo http/https).
+
+### Textos
+
+El paquete trae sus textos (`TEXTOS.es`, `TEXTOS.en`, claves `blockEditor.…`).
+Si el anfitrión tiene i18n puede pasar su `t`, y entonces **manda en todos**:
+tiene que saber todas las claves de `TEXTOS` (Studio lo comprueba con un test,
+`__tests__/features/docsTextos.test.ts`).
+
+## Dependencias que pone la app
+
+- `react` y `react-dom` 19, `lucide-react` (peers).
+- **`@polimake/ui`** (polimake/brand: `studio/editor/*` y `studio/previews/*`).
+  No va en `package.json` porque no está en ningún registro: la app lo tiene
+  que resolver (Studio lo declara en la raíz de su workspace; el escritorio,
+  por su alias a la brand).
+- Los `@tiptap/*` sí van como dependencias del paquete.
+
+## Desarrollo
+
+Dentro de la app que lo consume (necesita `@polimake/ui` resuelto):
+
+```sh
+npx tsc --noEmit -p packages/docs
+cd packages/docs && npx vitest run
+```

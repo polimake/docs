@@ -1,0 +1,290 @@
+"use client";
+
+import * as React from "react";
+import { EditorContent, useEditor } from "@tiptap/react";
+import type { EditorView } from "@tiptap/pm/view";
+import { StudioBlockEditorSurface } from "@polimake/ui";
+import { TextosProvider, crearTraducir, type Idioma, type Traducir } from "./textos";
+
+import type { BlockHost } from "./lib/catalogue";
+import { EMPTY_DOC, docOf, type BlockDoc } from "./lib/doc";
+import { buildBlockEditorExtensions } from "./lib/extensions";
+import { buildMmMediaNode } from "./lib/mmMedia";
+import { BlockHandle } from "./ui/BlockHandle";
+import { FloatingToolbar } from "./ui/FloatingToolbar";
+import { InsertBlockMenu, SlashMenu } from "./ui/SlashMenu";
+
+/** Lo que el anfitrión puede pedirle al editor (guardar, volver al texto). */
+export interface BlockEditorHandle {
+  /** Los bloques de primer nivel, para `doc_json`. */
+  getDoc: () => BlockDoc;
+  /** El documento en Markdown, para `markdown_cache` ("" si falla). */
+  getMarkdown: () => string;
+  focusStart: () => void;
+}
+
+/** Una ficha de la biblioteca (foto o vídeo), como la da el anfitrión. */
+export interface DocsMediaFile {
+  id: string;
+  type: string;
+  previewUrl?: string | null;
+  videoUrl?: string | null;
+  width?: number | null;
+  height?: number | null;
+}
+
+/**
+ * La biblioteca de Media del anfitrión. Sin ella (`media` nulo) el editor no
+ * ofrece bloques de foto ni de vídeo (los que ya haya se siguen viendo).
+ */
+export interface DocsMedia {
+  /**
+   * El selector de la biblioteca, abierto para una foto o un vídeo. Lo pinta el
+   * editor mientras haga falta; `onPick` mete el bloque donde está el cursor.
+   */
+  renderPicker: (props: {
+    kind: "image" | "video";
+    title: string;
+    onPick: (file: DocsMediaFile) => void;
+    onClose: () => void;
+  }) => React.ReactNode;
+  /**
+   * Pegar fichas copiadas en Media (opcional). Es un hook: el editor lo llama
+   * en cada pintado, así que tiene que ser SIEMPRE la misma función.
+   */
+  usePaste?: (props: {
+    enabled: boolean;
+    within: React.RefObject<HTMLElement | null>;
+    onNotice: (notice: string | null) => void;
+    onFiles: (files: DocsMediaFile[]) => void;
+  }) => void;
+  /** Una URL de vista previa de la biblioteca a URL servible (por defecto, tal cual). */
+  resolveUrl?: (url: string) => string;
+}
+
+const sinPegar: NonNullable<DocsMedia["usePaste"]> = () => {};
+
+export interface BlockEditorProps {
+  /**
+   * Documento inicial, y lo demás que solo cuenta al nacer el editor (los
+   * textos): el anfitrión re-monta con `key` para re-sembrar.
+   */
+  initialValue?: BlockDoc;
+  /** Cambió el contenido (no la selección). */
+  onChange?: () => void;
+  onEditorReady?: (handle: BlockEditorHandle) => void;
+  placeholder?: string;
+  readOnly?: boolean;
+  /** La biblioteca de Media (null = sin ella: sin bloques de foto ni vídeo). */
+  media?: DocsMedia | null;
+  /** Idioma de los textos del paquete (por defecto "es"). */
+  idioma?: Idioma;
+  /** El `t` del anfitrión, con las claves `blockEditor.…` de `TEXTOS` (todas). Sin él, los del paquete. */
+  t?: Traducir;
+  className?: string;
+  /** Encima del texto, en su mismo scroll (el título del documento). */
+  header?: React.ReactNode;
+  /**
+   * `column` (pestaña Docs de un contenido) o `page`: una hoja de Google Docs
+   * sobre el escenario (documento suelto de «Carpetas»). Ver StudioBlockEditorSurface.
+   */
+  surface?: "column" | "page";
+}
+
+const tal = (url: string) => url;
+
+/** Un bloque de Media de una ficha (foto o vídeo) de la biblioteca. */
+function mediaNodeOf(file: DocsMediaFile, resolveUrl: (url: string) => string = tal) {
+  const isVideo = file.type === "video";
+  return buildMmMediaNode({
+    mediaFileId: file.id,
+    mediaKind: isVideo ? "video" : "image",
+    url: resolveUrl(file.previewUrl ?? ""),
+    videoUrl: (isVideo && resolveUrl(file.videoUrl ?? "")) || null,
+    width: file.width ?? null,
+    height: file.height ?? null,
+  });
+}
+
+/**
+ * Los enlaces se abren con Ctrl/Cmd+clic (o clic en solo lectura); un clic
+ * normal al editar pone el cursor.
+ */
+function openLinkOnClick(view: EditorView, event: MouseEvent): boolean {
+  const anchor = (event.target as HTMLElement | null)?.closest?.("a[href]");
+  if (!(anchor instanceof HTMLAnchorElement)) return false;
+  event.preventDefault();
+  if (view.editable && !(event.ctrlKey || event.metaKey)) return false;
+  window.open(anchor.href, "_blank", "noopener,noreferrer");
+  return true;
+}
+
+/**
+ * Editor de bloques tipo Notion de Docs, sobre Tiptap (MIT, studio#492).
+ * Catálogo curado + bloque de MediaMonster; el selector de la biblioteca lo da
+ * el anfitrión (`media`) y el menú «/» lo abre por contexto.
+ *
+ * Los textos van por contexto a todas las piezas (también a las vistas de los
+ * nodos, que Tiptap pinta en portales dentro de `EditorContent`).
+ */
+export function BlockEditor({ idioma = "es", t: delAnfitrion, ...props }: BlockEditorProps) {
+  const t = React.useMemo(() => crearTraducir(idioma, delAnfitrion), [idioma, delAnfitrion]);
+  return (
+    <TextosProvider t={t}>
+      <Editor {...props} t={t} />
+    </TextosProvider>
+  );
+}
+
+function Editor({
+  initialValue,
+  onChange,
+  onEditorReady,
+  placeholder,
+  readOnly = false,
+  media = null,
+  className,
+  header,
+  surface = "column",
+  t,
+}: Omit<BlockEditorProps, "idioma" | "t"> & { t: Traducir }) {
+  const containerRef = React.useRef<HTMLDivElement>(null);
+  const label = placeholder ?? t("blockEditor.placeholder");
+
+  const onChangeRef = React.useRef(onChange);
+  onChangeRef.current = onChange;
+
+  // Una vez por editor. Con las MISMAS opciones en cada pintado `useEditor` no
+  // vuelve a configurar la vista (compara por identidad).
+  const [options] = React.useState(() => ({
+    extensions: buildBlockEditorExtensions({
+      placeholder: label,
+      taskLabel: t("blockEditor.completeTask"),
+    }),
+    content: docOf(initialValue),
+    editorProps: {
+      attributes: { "aria-label": label, class: "outline-none" },
+      handleDOMEvents: { click: openLinkOnClick },
+    },
+  }));
+  const editor = useEditor({
+    ...options,
+    editable: !readOnly,
+    // Next pinta en el servidor: el editor nace en el cliente.
+    immediatelyRender: false,
+    // Cada pieza se suscribe a lo suyo (useEditorState): sin repintar todo por tecla.
+    shouldRerenderOnTransaction: false,
+    onUpdate: () => onChangeRef.current?.(),
+  });
+
+  React.useEffect(() => {
+    if (editor && editor.isEditable === readOnly) editor.setEditable(!readOnly);
+  }, [editor, readOnly]);
+
+  const onEditorReadyRef = React.useRef(onEditorReady);
+  onEditorReadyRef.current = onEditorReady;
+  React.useEffect(() => {
+    if (!editor) return;
+    onEditorReadyRef.current?.({
+      getDoc: () => editor.getJSON().content ?? EMPTY_DOC,
+      getMarkdown: () => {
+        try {
+          return editor.getMarkdown();
+        } catch {
+          return "";
+        }
+      },
+      focusStart: () => {
+        editor.commands.focus("start");
+      },
+    });
+  }, [editor]);
+
+  const [pickerKind, setPickerKind] = React.useState<"image" | "video" | null>(null);
+  const requestMediaInsert = React.useCallback(
+    (kind: "image" | "video") => {
+      if (readOnly || !media) return;
+      setPickerKind(kind);
+    },
+    [readOnly, media]
+  );
+  const hasMedia = Boolean(media);
+  const host = React.useMemo<BlockHost>(
+    () => ({ hasMedia, requestMediaInsert }),
+    [hasMedia, requestMediaInsert]
+  );
+
+  // Pegar fichas copiadas en Media (otra pestaña): un bloque de Media por ficha
+  // donde esté el cursor. Solo fotos y vídeos; lo demás no tiene bloque.
+  const [pasteNotice, setPasteNotice] = React.useState<string | null>(null);
+  const usePaste = media?.usePaste ?? sinPegar;
+  usePaste({
+    enabled: !readOnly && hasMedia,
+    within: containerRef,
+    onNotice: setPasteNotice,
+    onFiles: (files) => {
+      const blocks = files
+        .filter((f) => f.type === "image" || f.type === "video")
+        .map((f) => mediaNodeOf(f, media?.resolveUrl));
+      if (!blocks.length || !editor) return;
+      editor.chain().focus().insertContent(blocks).run();
+    },
+  });
+
+  const handlePick = (file: DocsMediaFile) => {
+    if (readOnly || !media || !pickerKind || !editor) return;
+    editor.chain().focus().insertContent(mediaNodeOf(file, media.resolveUrl)).run();
+    setPickerKind(null);
+  };
+
+  // Las piezas de edición (menús, barra, asa) solo existen con el editor editable.
+  const editing = editor && !readOnly ? editor : null;
+  return (
+    <>
+      <StudioBlockEditorSurface
+        ref={containerRef}
+        variant={surface}
+        className={className}
+        header={
+          header || editing ? (
+            <>
+              {header}
+              {editing ? (
+                <div className="mt-3">
+                  <InsertBlockMenu editor={editing} host={host} />
+                </div>
+              ) : null}
+              {pasteNotice ? (
+                <p role="status" className="mt-2 text-xs text-muted-foreground">
+                  {pasteNotice}
+                </p>
+              ) : null}
+            </>
+          ) : undefined
+        }
+        label={label}
+        renderEditor={({ className: contentClassName }) => (
+          <EditorContent editor={editor} className={contentClassName} />
+        )}
+        toolbar={
+          editing ? (
+            <>
+              <FloatingToolbar editor={editing} containerRef={containerRef} />
+              <BlockHandle editor={editing} containerRef={containerRef} />
+              <SlashMenu editor={editing} host={host} />
+            </>
+          ) : undefined
+        }
+      />
+
+      {!readOnly && media && pickerKind
+        ? media.renderPicker({
+            kind: pickerKind,
+            title: t("blockEditor.media.pickTitle"),
+            onPick: handlePick,
+            onClose: () => setPickerKind(null),
+          })
+        : null}
+    </>
+  );
+}
