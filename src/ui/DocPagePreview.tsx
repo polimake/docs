@@ -226,10 +226,16 @@ function TodoBox({ checked }: { checked: boolean }) {
 export interface DocPagePreviewProps {
   /** Los bloques del documento, tal cual los guarda el editor (`doc_json`). */
   blocks: readonly Record<string, unknown>[];
+  /**
+   * Ancho al que se maqueta la página antes de escalarla (760 por defecto, el del
+   * editor). Una tesela pequeña lo baja para que el texto se lea: menos ancho,
+   * letra más grande en proporción.
+   */
+  pageWidth?: number;
   className?: string;
 }
 
-export function DocPagePreview({ blocks, className }: DocPagePreviewProps) {
+export function DocPagePreview({ blocks, pageWidth = PAGE_WIDTH, className }: DocPagePreviewProps) {
   const frameRef = React.useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = React.useState(0);
 
@@ -238,13 +244,13 @@ export function DocPagePreview({ blocks, className }: DocPagePreviewProps) {
   React.useLayoutEffect(() => {
     const frame = frameRef.current;
     if (!frame) return;
-    const update = () => setScale(frame.clientWidth / PAGE_WIDTH);
+    const update = () => setScale(frame.clientWidth / pageWidth);
     update();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(update);
     observer.observe(frame);
     return () => observer.disconnect();
-  }, []);
+  }, [pageWidth]);
 
   return (
     <div
@@ -262,7 +268,7 @@ export function DocPagePreview({ blocks, className }: DocPagePreviewProps) {
       <div
         className="origin-top-left px-10 pb-10 pt-12 text-base leading-[1.7] text-foreground"
         style={{
-          width: PAGE_WIDTH,
+          width: pageWidth,
           transform: `scale(${scale})`,
           visibility: scale > 0 ? "visible" : "hidden",
         }}
