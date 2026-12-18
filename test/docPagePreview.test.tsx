@@ -22,13 +22,12 @@ const BLOCKS = [
   { type: "toggle", content: [paragraph(text("Desplegable")), paragraph(text("dentro, plegado"))] },
 ];
 
-it("pinta los bloques con las piezas del editor, sin título y sin nada interactivo dentro", () => {
-  const { container } = render(<DocPagePreview blocks={BLOCKS} />);
+it("pinta el título y los bloques con las piezas del editor, sin nada interactivo dentro", () => {
+  const { container } = render(<DocPagePreview title="Guion" untitledLabel="Sin título" blocks={BLOCKS} />);
   const page = container.querySelector('[data-slot="doc-page-preview"]')!;
   expect(page.getAttribute("aria-hidden")).toBe("true");
 
-  // Sin título: la tesela lo enseña fuera de la hoja.
-  expect(page.querySelector("h1")).toBeNull();
+  expect(page.querySelector("h1")?.textContent).toBe("Guion");
   expect(page.querySelector("h2")?.textContent).toBe("Plan de marzo");
   expect(page.querySelector("strong")?.textContent).toBe("en negrita");
   expect(page.querySelector("blockquote")?.textContent).toBe("una cita");
@@ -51,8 +50,16 @@ it("pinta los bloques con las piezas del editor, sin título y sin nada interact
 });
 
 it("todo recto: la hoja quita las esquinas redondas de todo lo de dentro", () => {
-  const { container } = render(<DocPagePreview blocks={BLOCKS} />);
+  const { container } = render(<DocPagePreview title="Guion" untitledLabel="Sin título" blocks={BLOCKS} />);
   const page = container.querySelector('[data-slot="doc-page-preview"]')!;
   expect(page.className).toContain("rounded-none");
   expect(page.className).toContain("[&_*]:!rounded-none");
+});
+
+it("sin título enseña el marcador apagado, a un tamaño que quepa", () => {
+  const { container } = render(<DocPagePreview title="" untitledLabel="Sin título" blocks={[]} pageWidth={300} />);
+  const h1 = container.querySelector("h1")!;
+  expect(h1.textContent).toBe("Sin título");
+  expect(h1.className).toContain("text-muted-foreground");
+  expect(h1.style.fontSize).toBe("22px");
 });

@@ -18,7 +18,7 @@ vivo (se quitó en studio#492).
 |---|---|
 | `@pm/docs` | `BlockEditor` y todo lo demás |
 | `@pm/docs/headless` | Formato y conversores, sin pintar: `markdownToDoc`, `docToMarkdown`, `htmlToDoc`, `buildMmMediaNode`, `DOC_SCHEMA_VERSION`, `EMPTY_DOC`, `docOf` |
-| `@pm/docs/preview` | `DocPagePreview` (miniatura de la hoja, sin título y toda recta) sin arrastrar el editor |
+| `@pm/docs/preview` | `DocPagePreview` (miniatura de la hoja, con su título y toda recta) sin arrastrar el editor |
 
 Se publica en **fuente** (`src/*.ts`): la app lo transpila (`transpilePackages`
 en Next, o Vite tal cual).

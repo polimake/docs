@@ -19,7 +19,7 @@ import { sanitizeMediaUrl } from "../lib/mediaUrl";
  * en el editor (las piezas `StudioBlock*` de @polimake/ui), maquetados a ancho
  * de página real y escalados al de la tesela.
  *
- * - Sin título: la tesela ya lo enseña fuera de la hoja, y dentro no cabía.
+ * - Con el título arriba, a un tamaño que quepa en la hoja (`pageWidth`).
  * - Todo recto: ni la hoja ni lo de dentro (notas, código, casillas) lleva esquinas redondas.
  * - Sin editor a propósito: una rejilla puede tener decenas de teselas.
  * - Decorativa (`aria-hidden`) y sin nada interactivo (ni enlaces, ni casillas,
@@ -224,6 +224,9 @@ function TodoBox({ checked }: { checked: boolean }) {
 }
 
 export interface DocPagePreviewProps {
+  title: string;
+  /** Si no hay título: se pinta apagado, como el marcador de posición del editor. */
+  untitledLabel: string;
   /** Los bloques del documento, tal cual los guarda el editor (`doc_json`). */
   blocks: readonly Record<string, unknown>[];
   /**
@@ -235,7 +238,12 @@ export interface DocPagePreviewProps {
   className?: string;
 }
 
-export function DocPagePreview({ blocks, pageWidth = PAGE_WIDTH, className }: DocPagePreviewProps) {
+/** El título: 40 px a ancho de editor (760), proporcional en una hoja más estrecha, nunca menos de 22. */
+function titleSize(pageWidth: number): number {
+  return Math.max(22, Math.round((40 * pageWidth) / PAGE_WIDTH));
+}
+
+export function DocPagePreview({ title, untitledLabel, blocks, pageWidth = PAGE_WIDTH, className }: DocPagePreviewProps) {
   const frameRef = React.useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = React.useState(0);
 
@@ -273,7 +281,16 @@ export function DocPagePreview({ blocks, pageWidth = PAGE_WIDTH, className }: Do
           visibility: scale > 0 ? "visible" : "hidden",
         }}
       >
-        {blocks.map((block, index) => renderBlock(block, index))}
+        <h1
+          className={
+            "font-brand-serif font-normal leading-[1.1] tracking-tight " +
+            (title ? "text-foreground" : "text-muted-foreground/40")
+          }
+          style={{ fontSize: titleSize(pageWidth) }}
+        >
+          {title || untitledLabel}
+        </h1>
+        <div className="pt-4">{blocks.map((block, index) => renderBlock(block, index))}</div>
       </div>
     </div>
   );
