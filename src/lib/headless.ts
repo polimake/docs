@@ -2,6 +2,7 @@ import { generateJSON, getSchema, resolveExtensions, type JSONContent } from "@t
 import { MarkdownManager } from "@tiptap/markdown";
 import { buildBlockEditorExtensions } from "./extensions";
 import { docOf, type BlockDoc } from "./doc";
+import { tidyMarkdown, withoutBom } from "./markdown";
 
 /**
  * El editor de Docs sin pintar: pasar Markdown o HTML a bloques y bloques a
@@ -73,11 +74,11 @@ function wrapLooseInline(blocks: JSONContent[]): BlockDoc {
 }
 
 export function markdownToDoc(text: string): BlockDoc {
-  return wrapLooseInline(headless().markdown.parse(toCatalogue(text)).content ?? []);
+  return wrapLooseInline(headless().markdown.parse(toCatalogue(withoutBom(text))).content ?? []);
 }
 
 export function docToMarkdown(doc: BlockDoc): string {
-  return headless().markdown.serialize(docOf(doc));
+  return tidyMarkdown(headless().markdown.serialize(docOf(doc)));
 }
 
 export function htmlToDoc(html: string): BlockDoc {
