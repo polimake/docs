@@ -1,5 +1,7 @@
 // Copia de `packages/interface/src/routes/documento/conservar.ts` del escritorio (polimake/desktop, develop, 22/12/2026).
 // Al integrar el plugin, la de allí sobra: esto pasa a ser del plugin.
+import { bareLinks } from "../src/lib/markdown";
+
 /**
  * Editar un `.md` de la persona sin reescribírselo (#651).
  *
@@ -20,7 +22,8 @@ export function partirLasPropiedades(texto: string): { propiedades: string; rest
 
 /** Lo que dice un texto, sin su marcado: sus letras y sus cifras. */
 function loQueDice(texto: string): string {
-	return texto
+	// `[url](url)` y la dirección sola dicen lo mismo.
+	return bareLinks(texto)
 		.replace(/&#x([0-9a-f]{1,6});/gi, (_, n: string) => letra(parseInt(n, 16)))
 		.replace(/&#(\d{1,7});/g, (_, n: string) => letra(parseInt(n, 10)))
 		.replace(/&(?:amp|lt|gt|nbsp|quot|apos);/g, "")

@@ -28,6 +28,26 @@ export function outsideCode(text: string, change: (part: string) => string): str
   return out + change(part);
 }
 
+// Lo escapado y el código en línea se saltan; el resto, `[texto](dirección)`.
+const LINK = /\\.|(`+)(?!`)[\s\S]*?[^`]\1(?!`)|\[((?:\\.|[^\]\\\n])+)\]\(([^\s()<>]+)\)/g;
+
+/**
+ * Un enlace cuyo texto es su propia dirección, como se escribe a mano: la dirección
+ * sola, o entre `<>` si pegada a lo de al lado no se leería como enlace.
+ */
+export function bareLinks(text: string): string {
+  return text.replace(LINK, (match, _ticks, label: string | undefined, href: string | undefined, at: number) => {
+    if (!label || !href) return match;
+    const plain = label.replace(/\\(.)/g, "$1").replace(/&amp;/g, "&");
+    const www = /^www\./i.test(plain) && /^https?:\/\//i.test(href) && href.replace(/^https?:\/\//i, "") === plain;
+    if (plain !== href && `mailto:${plain}` !== href && !www) return match;
+    if (!www && !/^(?:https?:\/\/|mailto:)/i.test(href)) return match;
+    const alone = /(?:^|[\s(])$/.test(text.slice(Math.max(0, at - 1), at)) && /^(?:$|\s|[.,;:!?)]+(?:\s|$))/.test(text.slice(at + match.length, at + match.length + 9));
+    if (alone && /[\p{L}\p{N}/]$/u.test(plain)) return plain;
+    return www ? match : `<${plain}>`;
+  });
+}
+
 /**
  * El Markdown tal cual se guarda: lo que escribe Tiptap, sin lo que nadie ha
  * escrito. Así, abrir un `.md` y guardarlo sin tocar nada lo deja igual (el
@@ -41,7 +61,7 @@ export function outsideCode(text: string, change: (part: string) => string): str
  */
 export function tidyMarkdown(text: string): string {
   const tidy = outsideCode(text, (part) =>
-    part.replace(/^&nbsp;$/gm, "").replace(/\n{3,}/g, "\n\n")
+    bareLinks(part.replace(/^&nbsp;$/gm, "")).replace(/\n{3,}/g, "\n\n")
   ).replace(/^\n+|\s+$/g, "");
   return tidy ? `${tidy}\n` : "";
 }

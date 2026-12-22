@@ -38,7 +38,7 @@ import { BlockEditor, markdownToDoc, type BlockEditorHandle } from "@pm/docs";
 <BlockEditor
   initialValue={markdownToDoc(md)}          // o los bloques guardados
   onChange={() => marcarSinGuardar()}
-  onEditorReady={(h: BlockEditorHandle) => (editor.current = h)} // getDoc(), getMarkdown(), focusStart()
+  onEditorReady={(h: BlockEditorHandle) => (editor.current = h)} // getDoc(), getMarkdown(), focusStart(), openSearch()
   surface="page"                            // "column" (pestaña) | "page" (hoja)
   idioma="es"                               // textos del paquete: "es" | "en"
   media={null}                              // sin biblioteca: no hay bloques de foto ni vídeo
@@ -50,6 +50,11 @@ import { BlockEditor, markdownToDoc, type BlockEditorHandle } from "@pm/docs";
 - **Zoom del documento**: con el editor montado, Ctrl/Cmd + rueda, pellizcar en el
   trackpad y Ctrl/Cmd + `+` `−` `0` agrandan solo la hoja (o el título y el texto
   en `column`), desde el centro, y no la página entera (`lib/zoom.ts`, del 50 % al 300 %).
+- **Buscar y reemplazar**: Ctrl/Cmd + F con el foco en el editor, o `openSearch()`.
+- **Índice**: a la derecha de la hoja, con dos títulos o más y sitio para él (880 px).
+- **Tablas**: los mandos salen en la tabla que está bajo el puntero o el cursor. El
+  encabezado es siempre la primera fila, que es lo que sabe guardar Markdown.
+- **Código**: se colorea con `lowlight` si el bloque tiene lenguaje; solo pinta.
 
 ### `media` (opcional): la biblioteca del anfitrión
 

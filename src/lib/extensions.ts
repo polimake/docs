@@ -16,6 +16,8 @@ import { StudioCodeBlock } from "./codeBlock";
 import { StudioListItem, StudioOrderedList } from "./lists";
 import { MmMedia } from "./mmMedia";
 import { SlashCommand } from "./slash";
+import { HtmlComment } from "./comment";
+import { StudioTable } from "./table";
 
 /**
  * El catálogo de Docs sobre Tiptap (studio#492): lo mismo que tenía con Plate —
@@ -141,15 +143,17 @@ export function buildBlockEditorExtensions({
       a11y: { checkboxLabel: () => taskLabel },
     }),
     TableKit.configure({
-      table: {
-        resizable: false,
-        HTMLAttributes: attrs("tableGrid"),
-        View: StudioTableView,
-      },
+      table: false,
       tableRow: { HTMLAttributes: attrs("row") },
       tableCell: { HTMLAttributes: attrs("cell") },
       tableHeader: { HTMLAttributes: attrs("headerCell") },
     }),
+    StudioTable.configure({
+      resizable: false,
+      HTMLAttributes: attrs("tableGrid"),
+      View: StudioTableView,
+    }),
+    HtmlComment,
     Callout,
     Toggle,
     ExitBlock,

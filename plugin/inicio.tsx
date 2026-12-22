@@ -48,6 +48,17 @@ function Documento({ sesion, idioma }: { sesion: Sesion; idioma: Idioma }) {
   const vista = React.useSyncExternalStore(sesion.suscribir, () => sesion.vista);
   const t = TEXTOS_DEL_PLUGIN[idioma];
   const { clave, cuerpo, soloLectura, guardado } = vista;
+  const editorRef = React.useRef<BlockEditorHandle | null>(null);
+  // Ctrl/Cmd + F busca aquí, esté donde esté el foco: la ventana entera es el documento.
+  React.useEffect(() => {
+    const alPulsar = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "f") return;
+      e.preventDefault();
+      editorRef.current?.openSearch();
+    };
+    window.addEventListener("keydown", alPulsar);
+    return () => window.removeEventListener("keydown", alPulsar);
+  }, []);
   const inicial = React.useMemo(() => (cuerpo === null ? null : markdownToDoc(cuerpo)), [clave, cuerpo]);
 
   if (!inicial) return <Mensaje>{vista.errorAlAbrir ? t.errorAlAbrir : t.abriendo}</Mensaje>;
@@ -107,7 +118,10 @@ function Documento({ sesion, idioma }: { sesion: Sesion; idioma: Idioma }) {
             idioma={idioma}
             media={null}
             readOnly={soloLectura !== null}
-            onEditorReady={(editor) => sesion.editorListo(clave, () => markdownDe(editor))}
+            onEditorReady={(editor) => {
+              editorRef.current = editor;
+              sesion.editorListo(clave, () => markdownDe(editor));
+            }}
             onChange={() => sesion.cambio()}
           />
         </div>

@@ -285,17 +285,37 @@ else {
       };
       const parrafo = await hoja.getByText("Escribe aquí").boundingBox();
       assert.equal(await mas.count(), 0, "al abrir no están");
+      // De paso no salen: lo que tardan, con el reloj de la página.
+      const espera = pagina.frames()[1].evaluate(() => new Promise((listo) => {
+        addEventListener("pointermove", () => {
+          const desde = performance.now();
+          const mirar = () => {
+            const boton = document.querySelector('[aria-label="Insertar bloque"]');
+            if (boton && Number(getComputedStyle(boton).opacity) > 0) listo(performance.now() - desde);
+            else requestAnimationFrame(mirar);
+          };
+          mirar();
+        }, { once: true });
+      }));
       await pagina.mouse.move(parrafo.x + 100, parrafo.y + 8);
-      await pagina.waitForTimeout(80);
-      assert.equal(await opacidad(mas), 0, "de paso no sale");
+      assert.ok((await espera) >= 190, `sale a los ${await espera} ms`);
       await llega(1, "al quedarse");
       // A otro bloque: se va del viejo antes de salir en el nuevo.
       const antes = await mas.boundingBox();
       const titulo = await hoja.getByRole("heading").boundingBox();
+      const salto = mas.evaluate((e) => new Promise((listo) => {
+        // Lo que se veía justo antes y justo después de cambiar de sitio.
+        let y = e.getBoundingClientRect().top, o = 1;
+        const mirar = () => {
+          const [ahora, suya] = [e.getBoundingClientRect().top, Number(getComputedStyle(e).opacity)];
+          if (ahora !== y) return listo([o, suya]);
+          o = suya;
+          requestAnimationFrame(mirar);
+        };
+        mirar();
+      }));
       await pagina.mouse.move(titulo.x + 60, titulo.y + 10);
-      await pagina.waitForTimeout(90);
-      assert.ok((await opacidad(mas)) < 1, "se desvanece");
-      assert.equal((await mas.boundingBox()).y, antes.y, "sin saltar");
+      assert.ok((await salto).every((o) => o < 0.5), `salta a la vista: ${await salto}`);
       await llega(1, "en el otro bloque");
       assert.ok((await mas.boundingBox()).y < antes.y);
       await pagina.mouse.move(parrafo.x + 100, parrafo.y + 8);
@@ -339,6 +359,105 @@ else {
       await escribir(p, " Y sigo.");
       await p.pagina.evaluate(() => nucleo.cerrar());
       assert.equal(await p.pagina.evaluate(() => nucleo.texto("ref-copia")), editado(" A salvo. Y sigo."));
+    }),
+    probar("tablas: añadir, alinear y quitar filas y columnas", "", async ({ pagina, marco, hoja, texto, foto }) => {
+      const boton = (name) => marco.getByRole("button", { name, exact: true });
+      const elegir = async (menu, opcion) => {
+        await boton(menu).click();
+        await marco.getByRole("menuitem", { name: opcion, exact: true }).click();
+      };
+      const tabla = async () => {
+        await pagina.evaluate(() => nucleo.cerrar());
+        return (await texto()).split("\n").filter((l) => l.startsWith("|")).map((l) => l.replace(/ /g, "").replace(/-+/g, "-"));
+      };
+      await hoja.getByRole("cell", { name: "1", exact: true }).hover();
+      await boton("Añadir fila").click();
+      await pagina.keyboard.type("x");
+      await boton("Añadir columna").click();
+      assert.deepEqual(await tabla(), ["|a|b||", "|-|-|-|", "|1|2||", "|x|||"]);
+      await hoja.getByRole("cell", { name: "2", exact: true }).hover();
+      await pagina.waitForTimeout(100);
+      await foto("tabla");
+      await elegir("Opciones de la columna", "Centrar");
+      assert.deepEqual((await tabla())[1], "|-|:-:|-|");
+      await hoja.getByRole("cell", { name: "x", exact: true }).hover();
+      await pagina.waitForTimeout(100);
+      await elegir("Opciones de la fila", "Eliminar fila");
+      await hoja.getByRole("cell", { name: "1", exact: true }).hover();
+      await pagina.waitForTimeout(100);
+      await elegir("Opciones de la columna", "Eliminar columna");
+      assert.deepEqual(await tabla(), ["|b||", "|:-:|-|", "|2||"]);
+      await hoja.getByRole("columnheader", { name: "b" }).hover();
+      await pagina.waitForTimeout(100);
+      await boton("Opciones de la fila").click();
+      assert.equal(await marco.getByRole("menuitem", { name: "Insertar fila encima" }).getAttribute("aria-disabled"), "true");
+      await foto("menu-de-fila");
+      await marco.getByRole("menuitem", { name: "Eliminar tabla" }).click();
+      assert.deepEqual(await tabla(), []);
+    }),
+    probar("buscar y reemplazar", "", async ({ pagina, marco, hoja, texto, foto }) => {
+      await hoja.getByText("Escribe aquí").waitFor();
+      // Sin haber pinchado en el texto también busca aquí.
+      await marco.getByText("Guardado", { exact: true }).click();
+      await pagina.keyboard.press("Control+f");
+      const buscar = marco.getByRole("textbox", { name: "Buscar" });
+      await buscar.fill("DO");
+      const cuenta = marco.getByRole("search").getByRole("status");
+      const dice = async (t) => { for (let i = 0; (await cuenta.textContent()) !== t; i++) { assert.ok(i < 50, `${await cuenta.textContent()} y no ${t}`); await pagina.waitForTimeout(20); } };
+      await dice("1 de 2");
+      await foto("buscar");
+      await marco.getByText("Guardado", { exact: true }).waitFor();
+      assert.equal(await pagina.evaluate(() => nucleo.pidio("documento.sucio").length), 0);
+      await buscar.press("Enter");
+      await dice("2 de 2");
+      await buscar.press("Enter");
+      await dice("1 de 2");
+      assert.equal(await buscar.evaluate((e) => e === document.activeElement), true);
+      await marco.getByRole("textbox", { name: "Reemplazar por" }).fill("tro");
+      await marco.getByRole("button", { name: "Todos" }).click();
+      await dice("Nada");
+      await buscar.press("Escape");
+      assert.equal(await marco.getByRole("search").count(), 0);
+      await pagina.evaluate(() => nucleo.cerrar());
+      assert.equal(await texto(), EJEMPLO.replace("Documento", "trocumento").replace("* dos", "* tros"));
+      // Y se deshace de una vez.
+      await pagina.keyboard.press("Control+z");
+      await pagina.evaluate(() => nucleo.cerrar());
+      assert.equal(await texto(), EJEMPLO);
+    }),
+    probar("índice: va al título y marca dónde se está", "", async ({ pagina, marco, hoja, foto }) => {
+      await hoja.getByText("Escribe aquí").waitFor();
+      assert.equal(await marco.getByRole("navigation", { name: "Índice" }).count(), 0, "con un título no sale");
+      await pagina.evaluate(() => {
+        nucleo.poner("largo", Array.from({ length: 12 }, (_, i) => `${i % 3 ? "##" : "#"} Título ${i + 1}\n\n${"Relleno. ".repeat(180)}\n`).join("\n"));
+        return nucleo.abrir("largo", "largo.md");
+      });
+      const indice = marco.getByRole("navigation", { name: "Índice" });
+      await indice.hover();
+      await pagina.waitForTimeout(300);
+      await foto("indice");
+      await indice.getByRole("button", { name: "Título 8" }).click();
+      await indice.locator('[aria-current="location"]', { hasText: "Título 8" }).waitFor();
+      await pagina.waitForTimeout(600);
+      const y = (await hoja.getByRole("heading", { name: "Título 8" }).boundingBox()).y;
+      assert.ok(y > 20 && y < 120, `queda en ${y}`);
+      assert.equal(await pagina.evaluate(() => nucleo.pidio("documento.guardar").length), 0);
+    }),
+    probar("código con colores, y se elige el lenguaje", "", async ({ pagina, marco, hoja, foto }) => {
+      await hoja.getByText("Escribe aquí").waitFor();
+      const md = "Antes\n\n```\n// saluda\nconst a = \"hola\";\nfunction b(n) { return n + 42; }\n```\n";
+      await pagina.evaluate((md) => (nucleo.poner("codigo", md), nucleo.abrir("codigo", "codigo.md")), md);
+      await hoja.locator("pre").click({ position: { x: 60, y: 22 } });
+      assert.equal(await hoja.locator("pre span[class*=text-]").count(), 0);
+      await marco.getByRole("button", { name: "Lenguaje del código" }).click();
+      await marco.getByRole("menuitem", { name: "JavaScript" }).click();
+      await hoja.locator("pre span.text-info", { hasText: "const" }).waitFor();
+      await foto("codigo-colores");
+      await pagina.evaluate(() => nucleo.cerrar());
+      assert.equal(await pagina.evaluate(() => nucleo.texto("codigo")), md.replace("```\n//", "```js\n//"));
+      await pagina.evaluate(() => nucleo.avisar("alCambiarPreferencias", { tema: "oscuro", idioma: "es" }));
+      await pagina.waitForTimeout(200);
+      await foto("codigo-oscuro");
     }),
     probar("lleva el manifiesto y el icono", "?sinabrir", async () => {
       assert.ok(manifiesto.nombre);

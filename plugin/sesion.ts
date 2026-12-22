@@ -156,6 +156,8 @@ export class Sesion {
   cambio() {
     const doc = this.doc;
     if (!doc?.leer) return;
+    // El editor retoca lo suyo (una línea vacía al final) sin que cambie el fichero.
+    if (!doc.sucio && !this.hayCambios(doc)) return;
     this.avisarSucio(doc, true);
     this.borradorLuego();
     if (this.vista.guardado === "conflicto") return;
