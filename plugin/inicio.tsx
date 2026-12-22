@@ -22,6 +22,12 @@ function markdownDe(editor: BlockEditorHandle): string {
   return markdown;
 }
 
+const Aviso = ({ children, ...resto }: React.ComponentProps<"div">) => (
+  <div className="flex shrink-0 flex-wrap items-center gap-2 bg-muted px-4 py-2 text-sm" {...resto}>
+    {children}
+  </div>
+);
+
 const Mensaje = ({ children }: { children: React.ReactNode }) => (
   <p role="status" className="grid h-full place-items-center p-6 text-center text-sm text-muted-foreground">
     {children}
@@ -45,6 +51,11 @@ function Documento({ sesion, idioma }: { sesion: Sesion; idioma: Idioma }) {
   const inicial = React.useMemo(() => (cuerpo === null ? null : markdownToDoc(cuerpo)), [clave, cuerpo]);
 
   if (!inicial) return <Mensaje>{vista.errorAlAbrir ? t.errorAlAbrir : t.abriendo}</Mensaje>;
+  const copia = (
+    <Button size="sm" variant="outline" title={t.copiaDetalle} onClick={() => void sesion.guardarComo()}>
+      {t.copia}
+    </Button>
+  );
   return (
     <div className="flex h-full flex-col">
       <header className="flex shrink-0 items-center justify-end px-4 py-2 text-xs text-muted-foreground">
@@ -52,17 +63,40 @@ function Documento({ sesion, idioma }: { sesion: Sesion; idioma: Idioma }) {
           {soloLectura ? t.soloLectura : t[guardado]}
         </span>
       </header>
-      {soloLectura ? <p className="shrink-0 bg-muted px-4 py-2 text-sm">{t[soloLectura]}</p> : null}
+      {vista.recuperado && guardado !== "conflicto" ? (
+        <Aviso role="status">
+          <span className="mr-auto">{t.recuperado}</span>
+          <Button size="sm" variant="outline" onClick={() => sesion.vistoLoRecuperado()}>
+            {t.entendido}
+          </Button>
+        </Aviso>
+      ) : null}
+      {soloLectura ? (
+        <Aviso>
+          <span className="mr-auto">{t[soloLectura]}</span>
+          {soloLectura === "fichero" ? copia : null}
+        </Aviso>
+      ) : null}
+      {guardado === "error" && !soloLectura ? (
+        <Aviso role="alert">
+          <span className="mr-auto">{t.avisoDeError}</span>
+          {copia}
+          <Button size="sm" onClick={() => void sesion.guardarYa()}>
+            {t.reintentar}
+          </Button>
+        </Aviso>
+      ) : null}
       {guardado === "conflicto" ? (
-        <div role="alert" className="flex shrink-0 flex-wrap items-center gap-2 bg-muted px-4 py-2 text-sm">
+        <Aviso role="alert">
           <span className="mr-auto">{t.avisoDeConflicto}</span>
+          {copia}
           <Button size="sm" variant="outline" title={t.recargarDetalle} onClick={() => void sesion.recargar()}>
             {t.recargar}
           </Button>
           <Button size="sm" title={t.quedarseDetalle} onClick={() => void sesion.quedarseConLoSuyo()}>
             {t.quedarse}
           </Button>
-        </div>
+        </Aviso>
       ) : null}
       <div className="relative min-h-0 flex-1">
         <div className="absolute inset-0 flex flex-col">

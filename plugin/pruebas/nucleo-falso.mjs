@@ -5,17 +5,20 @@
  */
 const GRUPO_LIBRE = "nucleo";
 
-export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento"], tema = "claro", idioma = "es" } = {}) {
-  const ficheros = new Map();
+export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento"], tema = "claro", idioma = "es", ficheros = new Map(), borradores = new Map() } = {}) {
   /** Todo lo que ha pedido el plugin, en orden. */
   const pedidos = [];
   const pendientes = new Map();
   let siguiente = 1;
   const falso = {
     ficheros,
+    /** Lo que quedó sin guardar, por ref. Con `ficheros`, se pasa al núcleo siguiente para fingir un cuelgue. */
+    borradores,
     pedidos,
     /** Pon un código aquí y `documento.guardar` falla con él. */
     falloAlGuardar: null,
+    /** Lo que se elige en «guardar como»; `null` es cancelar. */
+    alElegir: { ref: "ref-copia", nombre: "Copia.md" },
     /** El motivo por el que `documento.leer` lo da como de solo lectura. */
     soloLectura: null,
     /** Lo que tarda en contestar, en ms. */
@@ -35,6 +38,8 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
     },
     abrir: (ref, nombre = "nota.md") => falso.pedir("alAbrir", { ref, nombre }),
     cerrar: () => falso.pedir("alCerrar"),
+    /** Lo que ofrece la ventana si `cerrar` falla. */
+    cerrarSinGuardar: (ref) => borradores.delete(ref),
     avisar: (aviso, datos) => puerto.postMessage({ aviso, datos }),
     /** Otro programa escribe el fichero, y se avisa al plugin. */
     cambiarFuera(ref, contenido, { avisar = true } = {}) {
@@ -42,8 +47,7 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
       if (avisar) falso.avisar("alCambiarFuera", { ref, revision: falso.revision(ref) });
     },
   };
-  let revisiones = 1;
-  const nuevaRevision = () => `r${++revisiones}`;
+  const nuevaRevision = () => `r-${Math.random().toString(36).slice(2)}`;
   const error = (codigo, mensaje = codigo) => Object.assign(new Error(mensaje), { codigo });
 
   const metodos = {
@@ -54,14 +58,29 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
     "documento.leer": ({ ref }) => {
       const f = ficheros.get(ref);
       if (!f) throw error("no_existe");
-      return { bytes: f.bytes.slice().buffer, revision: f.revision, ...(falso.soloLectura ? { soloLectura: falso.soloLectura } : {}) };
+      const borrador = borradores.get(ref);
+      return { bytes: f.bytes.slice().buffer, revision: f.revision, ...(falso.soloLectura ? { soloLectura: falso.soloLectura } : {}), ...(borrador ? { borrador: { bytes: borrador.bytes.slice(0), revision: borrador.revision } } : {}) };
     },
     "documento.guardar": ({ ref, bytes, revision }) => {
       if (falso.falloAlGuardar) throw error(falso.falloAlGuardar);
       if (!(bytes instanceof ArrayBuffer)) throw error("bytes");
+      if (!ficheros.has(ref)) throw error("no_existe");
       if (ficheros.get(ref)?.revision !== revision) throw Object.assign(error("conflicto"), { revision: ficheros.get(ref)?.revision });
       falso.poner(ref, new Uint8Array(bytes), nuevaRevision());
+      borradores.delete(ref);
       return { revision: falso.revision(ref) };
+    },
+    "documento.guardarComo": ({ bytes }) => {
+      if (!(bytes instanceof ArrayBuffer)) throw error("bytes");
+      if (!falso.alElegir) throw error("cancelado");
+      const { ref, nombre } = falso.alElegir;
+      falso.poner(ref, new Uint8Array(bytes), nuevaRevision());
+      return { ref, nombre, revision: falso.revision(ref) };
+    },
+    "documento.borrador": ({ ref, bytes, revision }) => {
+      if (!(bytes instanceof ArrayBuffer)) throw error("bytes");
+      borradores.set(ref, { bytes, revision });
+      return {};
     },
     "documento.sucio": () => ({}),
   };

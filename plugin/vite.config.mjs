@@ -6,13 +6,13 @@ import { KIT, TOKENS } from "./kit.mjs";
 
 const aqui = fileURLToPath(new URL(".", import.meta.url));
 
-/** Lo que pide el marco: el manifiesto dentro y un script normal. */
+/** Lo que pide el marco: el manifiesto y el icono dentro y un script normal. */
 const paraElMarco = {
   name: "para-el-marco",
   enforce: "pre",
   transform: (codigo, id) => (id.split("?")[0].endsWith("/plugin/estilos.css") ? `${codigo}\n@source "${KIT}/dist";\n` : null),
   generateBundle() {
-    this.emitFile({ type: "asset", fileName: "manifiesto.json", source: readFileSync(aqui + "manifiesto.json") });
+    for (const fileName of ["manifiesto.json", "icono.svg"]) this.emitFile({ type: "asset", fileName, source: readFileSync(aqui + fileName) });
   },
   transformIndexHtml: {
     order: "post",

@@ -37,7 +37,7 @@ const ver = process.argv.includes("--ver");
 let puertoDelPlugin;
 const anfitrion = () => `<!doctype html><meta charset="utf-8"><title>Núcleo falso</title>
 <style>nav[hidden]{display:none!important}html,body{height:100%;margin:0;display:flex;flex-direction:column;font:13px system-ui}iframe{flex:1;border:0}nav{display:flex;gap:8px;padding:8px;background:#222;color:#fff}</style>
-<nav hidden><b>Depuración · núcleo falso</b><button id="fuera">Cambiar desde fuera</button><button id="cerrar">Cerrar</button><button data-p='{"tema":"oscuro"}'>Oscuro</button><button data-p='{"tema":"claro"}'>Claro</button><button data-p='{"idioma":"es-ES"}'>Español</button><button data-p='{"idioma":"en"}'>Inglés</button><span id="dice"></span></nav>
+<nav hidden><b>Depuración · núcleo falso</b><button id="fuera">Cambiar desde fuera</button><button id="falla">Fallar al guardar: no</button><button id="cuelgue">Simular cuelgue</button><button id="cerrar">Cerrar</button><button data-p='{"tema":"oscuro"}'>Oscuro</button><button data-p='{"tema":"claro"}'>Claro</button><button data-p='{"idioma":"es-ES"}'>Español</button><button data-p='{"idioma":"en"}'>Inglés</button><span id="dice"></span></nav>
 <script type="module">
 import { crearNucleoFalso } from "/nucleo-falso.mjs";
 const q = new URLSearchParams(location.search);
@@ -47,16 +47,22 @@ marco.src = "http://127.0.0.1:${puertoDelPlugin}/${manifiesto.entrada}";
 addEventListener("message", (e) => {
   if (e.source !== marco.contentWindow || e.data?.polimake !== "listo") return;
   const { port1, port2 } = new MessageChannel();
-  const nucleo = (window.nucleo = crearNucleoFalso(port1, { manifiesto: ${JSON.stringify(manifiesto)}, capacidades: (q.get("capacidades") ?? "documento").split(","), tema: q.get("tema") ?? "claro", idioma: q.get("idioma") ?? "es" }));
-  nucleo.poner("ref-opaca", ${JSON.stringify(EJEMPLO)});
+  const nucleo = (window.nucleo = crearNucleoFalso(port1, { ficheros: window.nucleo?.ficheros, borradores: window.nucleo?.borradores, manifiesto: ${JSON.stringify(manifiesto)}, capacidades: (q.get("capacidades") ?? "documento").split(","), tema: q.get("tema") ?? "claro", idioma: q.get("idioma") ?? "es" }));
+  if (!nucleo.ficheros.size) nucleo.poner("ref-opaca", ${JSON.stringify(EJEMPLO)});
   marco.contentWindow.postMessage({ polimake: "puerto" }, "*", [port2]);
   if (!q.has("sinabrir")) window.abierto = nucleo.abrir("ref-opaca", "Prueba.md");
 });
 document.body.append(marco);
+/** El marco se pierde y se abre otro: el núcleo conserva ficheros y borradores. */
+window.colgar = () => (marco.src = marco.src);
 if (${ver}) {
   document.querySelector("nav").hidden = false;
   const dice = (t) => (document.querySelector("#dice").textContent = t);
   document.querySelector("#fuera").onclick = () => nucleo.cambiarFuera("ref-opaca", nucleo.texto("ref-opaca") + "\\nEscrito desde fuera.\\n");
+  const falla = document.querySelector("#falla");
+  const fallar = (si) => ((nucleo.falloAlGuardar = si ? "no_se_pudo_guardar" : null), (falla.textContent = "Fallar al guardar: " + (si ? "sí" : "no")));
+  falla.onclick = () => fallar(!nucleo.falloAlGuardar);
+  document.querySelector("#cuelgue").onclick = () => (colgar(), fallar(false), dice("Se ha vuelto a abrir"));
   const preferencias = { tema: "claro", idioma: "es-ES" };
   for (const b of document.querySelectorAll("[data-p]")) b.onclick = () => nucleo.avisar("alCambiarPreferencias", Object.assign(preferencias, JSON.parse(b.dataset.p)));
   document.querySelector("#cerrar").onclick = () => nucleo.cerrar().then(() => dice("Se puede cerrar"), (e) => dice("No se puede cerrar: " + e.codigo));
@@ -307,6 +313,36 @@ else {
       await pagina.keyboard.press("Enter");
       await llega(1, "en una línea nueva");
       await llega(0, "y al rato, no");
+    }),
+    probar("tras un cuelgue se recupera lo que no se guardó", "", async (p) => {
+      await p.hoja.getByText("Escribe aquí").waitFor();
+      await p.pagina.evaluate(() => (nucleo.falloAlGuardar = "disco_lleno"));
+      await escribir(p, " Casi perdido.");
+      await p.marco.getByRole("button", { name: "Reintentar" }).waitFor();
+      await p.foto("error-al-guardar");
+      await p.pagina.waitForFunction(() => nucleo.borradores.size === 1);
+      await p.pagina.evaluate(() => colgar());
+      await p.marco.getByText("Hemos recuperado").waitFor();
+      await p.hoja.getByText("Casi perdido.").waitFor();
+      await p.foto("recuperado");
+      await hasta(p.pagina, editado(" Casi perdido."));
+      assert.equal(await p.pagina.evaluate(() => nucleo.borradores.size), 0);
+      await p.marco.getByRole("button", { name: "Entendido" }).click();
+      assert.equal(await p.marco.getByText("Hemos recuperado").count(), 0);
+    }),
+    probar("si el fichero desaparece, se guarda una copia y se sigue en ella", "", async (p) => {
+      await p.hoja.getByText("Escribe aquí").waitFor();
+      await p.pagina.evaluate(() => nucleo.ficheros.delete("ref-opaca"));
+      await escribir(p, " A salvo.");
+      await p.marco.getByRole("button", { name: "Guardar una copia…" }).click();
+      await p.marco.getByText("Guardado", { exact: true }).waitFor();
+      await escribir(p, " Y sigo.");
+      await p.pagina.evaluate(() => nucleo.cerrar());
+      assert.equal(await p.pagina.evaluate(() => nucleo.texto("ref-copia")), editado(" A salvo. Y sigo."));
+    }),
+    probar("lleva el manifiesto y el icono", "?sinabrir", async () => {
+      assert.ok(manifiesto.nombre);
+      assert.match(await readFile(join(dist, "icono.svg"), "utf8"), /^<svg /);
     }),
     probar("tema e idioma cambian en vivo", "", async ({ pagina, marco, hoja }) => {
       await hoja.getByText("Escribe aquí").click();

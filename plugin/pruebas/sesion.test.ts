@@ -1,16 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { crearNucleo } from "../nucleo";
-import { ESPERA_DEL_GUARDADO, Sesion } from "../sesion";
+import { ESPERA_DEL_BORRADOR, ESPERA_DEL_GUARDADO, Sesion } from "../sesion";
 import { crearNucleoFalso } from "./nucleo-falso.mjs";
 
 const cerrar: (() => void)[] = [];
 afterEach(() => cerrar.splice(0).forEach((f) => f()));
 
 /** Una sesión con un editor de mentira que escribe las viñetas con «-», como el de verdad. */
-function montar() {
+function montar(opciones = {}) {
   const { port1, port2 } = new MessageChannel();
   cerrar.push(() => (port1.close(), port2.close()));
-  const falso = crearNucleoFalso(port2);
+  const falso = crearNucleoFalso(port2, opciones);
   const nucleo = crearNucleo(port1);
   const sesion = new Sesion(nucleo);
   nucleo.atender("alAbrir", (d: { ref: unknown; nombre: string }) => sesion.abrir(d));
@@ -210,5 +210,120 @@ describe("cambios desde fuera", () => {
     m.falso.avisar("alCambiarFuera", { ref: "a", revision: m.falso.revision("a") });
     await new Promise((r) => setTimeout(r, 30));
     expect(m.sesion.vista).toMatchObject({ clave, guardado: "guardado" });
+  });
+});
+
+describe("borrador", () => {
+  const conBorrador = async () => {
+    const m = montar();
+    m.falso.poner("a", RARO);
+    await m.abrir("a");
+    m.falso.falloAlGuardar = "disco_lleno";
+    m.escribir(m.editor.texto.replace("- dos", "- dos y medio"));
+    await vi.waitFor(() => expect(m.falso.borradores.has("a")).toBe(true), ESPERA_DEL_BORRADOR + 1000);
+    return m;
+  };
+  /** Otra vez, con los mismos ficheros y borradores: como tras un cuelgue. */
+  const trasElCuelgue = ({ falso }: any) => montar({ ficheros: falso.ficheros, borradores: falso.borradores });
+  const EDITADO = RARO.replace("* dos", "* dos y medio");
+
+  it("lo que no se guarda queda en un borrador; al volver se recupera y se guarda", async () => {
+    const m = trasElCuelgue(await conBorrador());
+    await m.abrir("a");
+    expect(m.sesion.vista).toMatchObject({ recuperado: true, guardado: "sin_guardar" });
+    expect(m.editor.texto).toContain("- dos y medio");
+    await m.falso.cerrar();
+    expect(m.falso.texto("a")).toBe(EDITADO);
+    expect(m.falso.borradores.size).toBe(0);
+  });
+
+  it("si el fichero cambió después, es un conflicto y no se pisa", async () => {
+    const m = trasElCuelgue(await conBorrador());
+    m.falso.cambiarFuera("a", "De fuera\n", { avisar: false });
+    await m.abrir("a");
+    expect(m.sesion.vista.guardado).toBe("conflicto");
+    expect(m.editor.texto).toContain("- dos y medio");
+    await expect(m.falso.cerrar()).rejects.toMatchObject({ codigo: "conflicto" });
+    expect(m.falso.texto("a")).toBe("De fuera\n");
+    // Elegir lo de fuera también borra el borrador, y el fichero sigue igual.
+    await m.sesion.recargar();
+    expect(m.editor.texto).toBe("De fuera\n");
+    await m.falso.cerrar();
+    expect(m.falso.texto("a")).toBe("De fuera\n");
+    expect(m.falso.borradores.size).toBe(0);
+  });
+
+  it("o se elige el borrador", async () => {
+    const m = trasElCuelgue(await conBorrador());
+    m.falso.cambiarFuera("a", "De fuera\n", { avisar: false });
+    await m.abrir("a");
+    await m.sesion.quedarseConLoSuyo();
+    expect(m.falso.texto("a")).toBe(EDITADO);
+    expect(m.falso.borradores.size).toBe(0);
+  });
+
+  it("si se deshace hasta lo guardado, no queda un borrador viejo", async () => {
+    const m = await conBorrador();
+    m.falso.falloAlGuardar = null;
+    m.escribir(m.editor.texto.replace("- dos y medio", "- dos"));
+    await m.falso.cerrar();
+    expect(m.falso.texto("a")).toBe(RARO);
+    expect(m.falso.borradores.size).toBe(0);
+  });
+
+  it("si el fichero ya no se puede escribir, se ve el borrador y se guarda en una copia", async () => {
+    const m = trasElCuelgue(await conBorrador());
+    m.falso.soloLectura = "marcado";
+    await m.abrir("a");
+    expect(m.sesion.vista).toMatchObject({ recuperado: true, soloLectura: "fichero" });
+    await m.sesion.guardarComo();
+    expect(m.falso.texto("ref-copia")).toBe(EDITADO);
+    expect(m.falso.texto("a")).toBe(RARO);
+    expect(m.sesion.vista.soloLectura).toBe(null);
+  });
+
+  it("guardando bien no se manda ninguno", async () => {
+    const m = montar();
+    m.falso.poner("a", "Hola\n");
+    await m.abrir("a");
+    m.escribir("Adiós\n");
+    await m.sesion.guardarYa();
+    await new Promise((r) => setTimeout(r, ESPERA_DEL_BORRADOR + 200));
+    expect(m.falso.pidio("documento.borrador")).toHaveLength(0);
+  });
+});
+
+describe("guardar como", () => {
+  it("si el fichero se borró, se salva en otro y se sigue en él", async () => {
+    const m = montar();
+    m.falso.poner("a", "Hola\n");
+    await m.abrir("a");
+    m.falso.ficheros.delete("a");
+    m.escribir("Mío\n");
+    expect(await m.sesion.guardarYa()).toBe(false);
+    expect(m.sesion.vista.guardado).toBe("error");
+    await m.sesion.guardarComo();
+    expect(m.sesion.vista).toMatchObject({ guardado: "guardado", nombre: "Copia.md" });
+    m.escribir("Mío y más\n");
+    await m.falso.cerrar();
+    expect(m.falso.texto("ref-copia")).toBe("Mío y más\n");
+    expect(m.falso.ficheros.has("a")).toBe(false);
+  });
+
+  it("cancelar lo deja como estaba, también en conflicto", async () => {
+    const m = montar();
+    m.falso.poner("a", "Hola\n");
+    await m.abrir("a");
+    m.escribir("Mío\n");
+    m.falso.cambiarFuera("a", "De fuera\n");
+    await vi.waitFor(() => expect(m.sesion.vista.guardado).toBe("conflicto"));
+    m.falso.alElegir = null;
+    await m.sesion.guardarComo();
+    expect(m.sesion.vista.guardado).toBe("conflicto");
+    m.falso.alElegir = { ref: "c", nombre: "c.md" };
+    await m.sesion.guardarComo();
+    expect(m.falso.texto("c")).toBe("Mío\n");
+    expect(m.falso.texto("a")).toBe("De fuera\n");
+    await m.falso.cerrar();
   });
 });
