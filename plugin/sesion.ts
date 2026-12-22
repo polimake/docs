@@ -3,7 +3,7 @@
  * revisión, si hay cambios y qué hacer si alguien lo cambió por fuera.
  */
 import { conLoDelFichero, partirLasPropiedades, seConserva } from "./conservar";
-import { ErrorDelNucleo, type Nucleo } from "./nucleo";
+import { ErrorDelNucleo, type Codigo, type Nucleo } from "./nucleo";
 
 /** Lo que se espera desde el último cambio para guardar solo. */
 export const ESPERA_DEL_GUARDADO = 1200;
@@ -25,6 +25,10 @@ export interface Vista {
   errorAlAbrir: boolean;
   /** Se ha abierto con un borrador que no se llegó a guardar. */
   recuperado: boolean;
+  /** Por qué no se pudo guardar, si `guardado` es «error». */
+  motivo: Codigo | null;
+  /** No se pudo guardar la copia; lo abierto sigue como estaba. */
+  copiaFallida: boolean;
 }
 
 interface Abierto {
@@ -38,7 +42,7 @@ interface Abierto {
   /** De donde sale lo que se ve: el fichero o el borrador recuperado. */
   origen: Uint8Array;
   recuperado: boolean;
-  /** El núcleo tiene un borrador, que solo se borra al guardar. */
+  /** El núcleo tiene un borrador: se va al guardar o al descartarlo. */
   hayBorrador: boolean;
   borrador: string | null;
   /** Lo que el editor no ve y se guarda como estaba. */
@@ -54,13 +58,13 @@ interface Abierto {
   sucio: boolean;
 }
 
-/** `soloLectura`: el motivo, si el fichero no se puede escribir. */
+/** `soloLectura`: «fichero» o «permiso», si no se puede escribir. */
 type Leido = { bytes: ArrayBuffer; revision: unknown; soloLectura?: unknown; borrador?: { bytes: ArrayBuffer; revision: unknown } };
 
 const iguales = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);
 
 export class Sesion {
-  vista: Vista = { clave: 0, nombre: "", cuerpo: null, soloLectura: null, guardado: "guardado", errorAlAbrir: false, recuperado: false };
+  vista: Vista = { clave: 0, nombre: "", cuerpo: null, soloLectura: null, guardado: "guardado", errorAlAbrir: false, recuperado: false, motivo: null, copiaFallida: false };
   private doc: Abierto | null = null;
   private oyentes = new Set<() => void>();
   private reloj: ReturnType<typeof setTimeout> | undefined;
@@ -127,7 +131,8 @@ export class Sesion {
       revision: conflicto ? borrador!.revision : revision, revisionDeFuera: conflicto ? revision : undefined,
       bom, crlf, propiedades, cuerpo: resto, alAbrir: null, guardado: null, leer: null, sucio: false,
     };
-    this.pintar({ clave: this.vista.clave + 1, nombre, cuerpo: resto, soloLectura, guardado: conflicto ? "conflicto" : "guardado", errorAlAbrir: false, recuperado });
+    this.pintar({ clave: this.vista.clave + 1, nombre, cuerpo: resto, soloLectura, guardado: conflicto ? "conflicto" : "guardado", errorAlAbrir: false, recuperado, copiaFallida: false });
+    if (!recuperado) this.descartarBorrador(this.doc);
   }
 
   /** El editor ya está montado con el documento de `clave`. */
@@ -146,8 +151,6 @@ export class Sesion {
     doc.alAbrir = inicial;
     doc.guardado = doc.recuperado ? null : inicial;
     if (doc.recuperado) this.cambio();
-    // Uno descartado: guardar el fichero igual que está es lo que lo borra.
-    else if (doc.hayBorrador) this.guardarLuego();
   }
 
   // ── Guardar ──────────────────────────────────────────────────────────────
@@ -195,6 +198,13 @@ export class Sesion {
     }
   }
 
+  private descartarBorrador(doc: Abierto) {
+    if (!doc.hayBorrador) return;
+    doc.hayBorrador = false;
+    doc.borrador = null;
+    this.nucleo.pedir("documento.borrador", { ref: doc.ref, bytes: null, revision: doc.revision }).catch(() => {});
+  }
+
   private avisarSucio(doc: Abierto, sucio: boolean) {
     if (doc.sucio === sucio) return;
     doc.sucio = sucio;
@@ -223,7 +233,7 @@ export class Sesion {
     if (!doc?.leer) return true;
     try {
       // Otra vuelta si se siguió escribiendo mientras se guardaba.
-      while (aunqueNoCambie || doc.hayBorrador || this.hayCambios(doc)) {
+      while (aunqueNoCambie || this.hayCambios(doc)) {
         if (this.vista.guardado === "conflicto") return false;
         const markdown = doc.leer();
         this.pintar({ guardado: "guardando" });
@@ -245,13 +255,15 @@ export class Sesion {
           this.avisarSucio(doc, true);
         }
       }
+      // Si queda uno es que se ha deshecho hasta lo guardado.
+      this.descartarBorrador(doc);
       this.avisarSucio(doc, false);
       if (this.vista.guardado !== "conflicto") this.pintar({ guardado: "guardado" });
       return true;
     } catch (e) {
       const conflicto = e instanceof ErrorDelNucleo && e.codigo === "conflicto";
       if (conflicto) doc.revisionDeFuera = e.revision;
-      this.pintar({ guardado: conflicto ? "conflicto" : "error" });
+      this.pintar({ guardado: conflicto ? "conflicto" : "error", motivo: e instanceof ErrorDelNucleo ? e.codigo : "fallo" });
       return false;
     }
   }
@@ -268,6 +280,7 @@ export class Sesion {
     const doc = this.doc;
     if (!doc) return;
     clearTimeout(this.reloj);
+    this.pintar({ copiaFallida: false });
     this.guardando = this.enOtroSitio(doc).finally(() => (this.guardando = null));
     await this.guardando;
   }
@@ -283,7 +296,8 @@ export class Sesion {
         { transferir: [bytes] }
       );
       if (this.doc !== doc) return true;
-      this.avisarSucio(doc, false);
+      // La ref de antes ya no vale: de lo sucio se avisa, si hace falta, con la nueva.
+      doc.sucio = false;
       // Estaba solo para leer: la copia ya se puede editar.
       if (markdown === null) {
         this.poner(nuevo.ref, nuevo.nombre, { bytes: contenido.slice().buffer, revision: nuevo.revision });
@@ -294,8 +308,8 @@ export class Sesion {
       if (this.hayCambios(doc)) this.cambio();
       return true;
     } catch (e) {
-      const cancelado = e instanceof ErrorDelNucleo && e.codigo === "cancelado";
-      if (!cancelado && this.vista.guardado !== "conflicto") this.pintar({ guardado: "error" });
+      if (!(e instanceof ErrorDelNucleo && e.codigo === "cancelado")) this.pintar({ copiaFallida: true });
+      if (this.vista.guardado === "sin_guardar") this.guardarLuego();
       return false;
     }
   }
@@ -322,7 +336,7 @@ export class Sesion {
     try {
       leido = await this.nucleo.pedir<Leido>("documento.leer", { ref });
     } catch {
-      if (this.doc === doc) this.pintar({ guardado: "error" });
+      if (this.doc === doc) this.pintar({ guardado: "error", motivo: "fallo" });
       return;
     }
     while (this.guardando) await this.guardando;

@@ -88,9 +88,16 @@ function Documento({ sesion, idioma }: { sesion: Sesion; idioma: Idioma }) {
           {soloLectura === "fichero" ? copia : null}
         </Aviso>
       ) : null}
+      {vista.copiaFallida ? (
+        <Aviso role="alert">
+          <span className="mr-auto">{t.copiaFallida}</span>
+        </Aviso>
+      ) : null}
       {guardado === "error" && !soloLectura ? (
         <Aviso role="alert">
-          <span className="mr-auto">{t.avisoDeError}</span>
+          <span className="mr-auto">
+            {t.porque[vista.motivo as keyof typeof t.porque] ?? t.error}. {t.tuTextoSigue}
+          </span>
           {copia}
           <Button size="sm" onClick={() => void sesion.guardarYa()}>
             {t.reintentar}
@@ -144,7 +151,7 @@ async function arrancar() {
   });
   nucleo.atender("alCerrar", () => sesion.cerrar());
   nucleo.atender("herramienta", ({ nombre }: { nombre: string }) => {
-    throw new ErrorDelNucleo("herramienta_desconocida", `Documentos no tiene la herramienta «${nombre}»`);
+    throw new ErrorDelNucleo("no_existe", `Documentos no tiene la herramienta «${nombre}»`);
   });
   nucleo.escuchar("alCambiarFuera", (datos: { ref: unknown; revision: unknown }) => void sesion.cambioFuera(datos));
 

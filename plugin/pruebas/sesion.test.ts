@@ -99,7 +99,7 @@ describe("abrir y guardar", () => {
   it("si el núcleo dice que no se puede escribir, se abre en lectura", async () => {
     const m = montar();
     m.falso.poner("a", "Hola\n");
-    m.falso.soloLectura = "marcado";
+    m.falso.soloLectura = "permiso";
     await m.abrir("a");
     expect(m.sesion.vista.soloLectura).toBe("fichero");
   });
@@ -251,6 +251,8 @@ describe("borrador", () => {
     await m.falso.cerrar();
     expect(m.falso.texto("a")).toBe("De fuera\n");
     expect(m.falso.borradores.size).toBe(0);
+    expect(m.falso.pidio("documento.borrador").map((p: any) => p.datos.bytes)).toEqual([null]);
+    expect(m.falso.pidio("documento.guardar")).toHaveLength(0);
   });
 
   it("o se elige el borrador", async () => {
@@ -273,7 +275,7 @@ describe("borrador", () => {
 
   it("si el fichero ya no se puede escribir, se ve el borrador y se guarda en una copia", async () => {
     const m = trasElCuelgue(await conBorrador());
-    m.falso.soloLectura = "marcado";
+    m.falso.soloLectura = "permiso";
     await m.abrir("a");
     expect(m.sesion.vista).toMatchObject({ recuperado: true, soloLectura: "fichero" });
     await m.sesion.guardarComo();
@@ -308,6 +310,28 @@ describe("guardar como", () => {
     await m.falso.cerrar();
     expect(m.falso.texto("ref-copia")).toBe("Mío y más\n");
     expect(m.falso.ficheros.has("a")).toBe(false);
+  });
+
+  it("si no se puede ahí, lo dice y todo sigue igual; con la ref nueva se avisa de lo sucio", async () => {
+    const m = montar();
+    m.falso.poner("a", "Hola\n");
+    m.falso.soloLectura = null;
+    await m.abrir("a");
+    m.falso.falloAlGuardar = "disco_lleno";
+    m.escribir("Mío\n");
+    await m.sesion.guardarYa();
+    expect(m.sesion.vista).toMatchObject({ guardado: "error", motivo: "disco_lleno" });
+    m.falso.alElegir = { ref: "c", nombre: "c.md", enOtroMarco: true };
+    await m.sesion.guardarComo();
+    expect(m.sesion.vista).toMatchObject({ copiaFallida: true, guardado: "error" });
+    m.falso.alElegir = { ref: "c", nombre: "c.md" };
+    await m.sesion.guardarComo();
+    expect(m.sesion.vista).toMatchObject({ copiaFallida: false, guardado: "guardado" });
+    m.falso.falloAlGuardar = null;
+    m.escribir("Mío y más\n");
+    await m.falso.cerrar();
+    await vi.waitFor(() => expect(m.falso.pidio("documento.sucio").map((p: any) => [p.datos.ref, p.datos.sucio])).toEqual([["a", true], ["c", true], ["c", false]]));
+    expect(m.falso.texto("c")).toBe("Mío y más\n");
   });
 
   it("cancelar lo deja como estaba, también en conflicto", async () => {

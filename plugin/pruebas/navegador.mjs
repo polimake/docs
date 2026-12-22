@@ -60,7 +60,7 @@ if (${ver}) {
   const dice = (t) => (document.querySelector("#dice").textContent = t);
   document.querySelector("#fuera").onclick = () => nucleo.cambiarFuera("ref-opaca", nucleo.texto("ref-opaca") + "\\nEscrito desde fuera.\\n");
   const falla = document.querySelector("#falla");
-  const fallar = (si) => ((nucleo.falloAlGuardar = si ? "no_se_pudo_guardar" : null), (falla.textContent = "Fallar al guardar: " + (si ? "sí" : "no")));
+  const fallar = (si) => ((nucleo.falloAlGuardar = si ? "fallo" : null), (falla.textContent = "Fallar al guardar: " + (si ? "sí" : "no")));
   falla.onclick = () => fallar(!nucleo.falloAlGuardar);
   document.querySelector("#cuelgue").onclick = () => (colgar(), fallar(false), dice("Se ha vuelto a abrir"));
   const preferencias = { tema: "claro", idioma: "es-ES" };

@@ -9,7 +9,14 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
   /** Todo lo que ha pedido el plugin, en orden. */
   const pedidos = [];
   const pendientes = new Map();
+  /** Las que dejó de usar un marco al guardar en otro sitio. */
+  const caducadas = new Set();
+  let abierta;
+  let cola = Promise.resolve();
   let siguiente = 1;
+  const vale = (ref) => {
+    if (caducadas.has(ref) || !ficheros.has(ref)) throw error("no_existe");
+  };
   const falso = {
     ficheros,
     /** Lo que quedó sin guardar, por ref. Con `ficheros`, se pasa al núcleo siguiente para fingir un cuelgue. */
@@ -17,9 +24,9 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
     pedidos,
     /** Pon un código aquí y `documento.guardar` falla con él. */
     falloAlGuardar: null,
-    /** Lo que se elige en «guardar como»; `null` es cancelar. */
+    /** Lo que se elige en «guardar como»; `null` es cancelar, y con `enOtroMarco` falla. */
     alElegir: { ref: "ref-copia", nombre: "Copia.md" },
-    /** El motivo por el que `documento.leer` lo da como de solo lectura. */
+    /** «fichero» o «permiso»: `documento.leer` lo da como de solo lectura. */
     soloLectura: null,
     /** Lo que tarda en contestar, en ms. */
     retardo: 0,
@@ -36,7 +43,7 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
         puerto.postMessage({ id, metodo, datos });
       });
     },
-    abrir: (ref, nombre = "nota.md") => falso.pedir("alAbrir", { ref, nombre }),
+    abrir: (ref, nombre = "nota.md") => (caducadas.delete(ref), (abierta = ref), falso.pedir("alAbrir", { ref, nombre })),
     cerrar: () => falso.pedir("alCerrar"),
     /** Lo que ofrece la ventana si `cerrar` falla. */
     cerrarSinGuardar: (ref) => borradores.delete(ref),
@@ -56,33 +63,39 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
       return { capacidades, tema, idioma };
     },
     "documento.leer": ({ ref }) => {
+      vale(ref);
       const f = ficheros.get(ref);
-      if (!f) throw error("no_existe");
       const borrador = borradores.get(ref);
       return { bytes: f.bytes.slice().buffer, revision: f.revision, ...(falso.soloLectura ? { soloLectura: falso.soloLectura } : {}), ...(borrador ? { borrador: { bytes: borrador.bytes.slice(0), revision: borrador.revision } } : {}) };
     },
     "documento.guardar": ({ ref, bytes, revision }) => {
       if (falso.falloAlGuardar) throw error(falso.falloAlGuardar);
-      if (!(bytes instanceof ArrayBuffer)) throw error("bytes");
-      if (!ficheros.has(ref)) throw error("no_existe");
+      if (!(bytes instanceof ArrayBuffer)) throw error("entrada");
+      vale(ref);
       if (ficheros.get(ref)?.revision !== revision) throw Object.assign(error("conflicto"), { revision: ficheros.get(ref)?.revision });
       falso.poner(ref, new Uint8Array(bytes), nuevaRevision());
       borradores.delete(ref);
       return { revision: falso.revision(ref) };
     },
     "documento.guardarComo": ({ bytes }) => {
-      if (!(bytes instanceof ArrayBuffer)) throw error("bytes");
+      if (!(bytes instanceof ArrayBuffer)) throw error("entrada");
       if (!falso.alElegir) throw error("cancelado");
-      const { ref, nombre } = falso.alElegir;
+      const { ref, nombre, enOtroMarco } = falso.alElegir;
+      if (enOtroMarco) throw error("fallo");
+      borradores.delete(abierta);
+      if (abierta !== ref) caducadas.add(abierta);
+      abierta = ref;
       falso.poner(ref, new Uint8Array(bytes), nuevaRevision());
       return { ref, nombre, revision: falso.revision(ref) };
     },
     "documento.borrador": ({ ref, bytes, revision }) => {
-      if (!(bytes instanceof ArrayBuffer)) throw error("bytes");
+      vale(ref);
+      if (bytes === null) return borradores.delete(ref), {};
+      if (!(bytes instanceof ArrayBuffer)) throw error("entrada");
       borradores.set(ref, { bytes, revision });
       return {};
     },
-    "documento.sucio": () => ({}),
+    "documento.sucio": ({ ref }) => (vale(ref), {}),
   };
 
   puerto.addEventListener("message", async ({ data }) => {
@@ -95,16 +108,23 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
     }
     if (!data.metodo) return;
     pedidos.push(data);
+    // Lo de `documento.*`, de uno en uno y en el orden en que llega.
+    const turno = cola;
+    let acabar = () => {};
+    if (data.metodo.startsWith("documento.")) cola = new Promise((r) => (acabar = r));
+    await turno;
     if (falso.retardo) await new Promise((r) => setTimeout(r, falso.retardo));
     try {
       const grupo = data.metodo.split(".")[0];
       const declarados = [...(manifiesto?.necesita ?? ["documento"]), ...(manifiesto?.aprovecha ?? [])];
       if (grupo !== GRUPO_LIBRE && !(declarados.includes(grupo) && capacidades.includes(grupo))) throw error("sin_permiso", data.metodo);
-      if (!metodos[data.metodo]) throw error("metodo_desconocido", data.metodo);
+      if (!metodos[data.metodo]) throw error("no_existe", data.metodo);
       const datos = metodos[data.metodo](data.datos);
       puerto.postMessage({ id: data.id, ok: true, datos }, datos.bytes ? [datos.bytes] : []);
     } catch (e) {
-      puerto.postMessage({ id: data.id, ok: false, error: { codigo: e.codigo ?? "error", mensaje: e.message, revision: e.revision } });
+      puerto.postMessage({ id: data.id, ok: false, error: { codigo: e.codigo ?? "fallo", mensaje: e.message, revision: e.revision } });
+    } finally {
+      acabar();
     }
   });
   puerto.start();

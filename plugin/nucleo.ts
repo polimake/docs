@@ -4,9 +4,16 @@
  */
 export const CONTRATO = 1;
 
+/** Los códigos de error del contrato, en los dos sentidos. Uno que no esté aquí cuenta como «fallo». */
+export const CODIGOS = [
+  "contrato", "sin_permiso", "no_existe", "entrada", "conflicto", "sin_guardar",
+  "cancelado", "solo_lectura", "disco_lleno", "sin_respuesta", "fallo",
+] as const;
+export type Codigo = (typeof CODIGOS)[number];
+
 export class ErrorDelNucleo extends Error {
   constructor(
-    readonly codigo: string,
+    readonly codigo: Codigo,
     mensaje: string,
     /** En un «conflicto», la revisión que hay ahora, si el núcleo la da. */
     readonly revision?: unknown
@@ -47,11 +54,11 @@ export function crearNucleo(puerto: MessagePort): Nucleo {
     enCurso.set(id, control);
     try {
       const hacer = atenciones.get(metodo);
-      if (!hacer) throw new ErrorDelNucleo("metodo_desconocido", `El plugin no atiende «${metodo}»`);
+      if (!hacer) throw new ErrorDelNucleo("no_existe", `El plugin no atiende «${metodo}»`);
       const respuesta = await hacer(datos as never, control.signal);
       puerto.postMessage({ id, ok: true, datos: respuesta ?? {} });
     } catch (e) {
-      const codigo = e instanceof ErrorDelNucleo ? e.codigo : "error_del_plugin";
+      const codigo = e instanceof ErrorDelNucleo ? e.codigo : "fallo";
       puerto.postMessage({ id, ok: false, error: { codigo, mensaje: e instanceof Error ? e.message : String(e) } });
     } finally {
       enCurso.delete(id);
@@ -67,7 +74,7 @@ export function crearNucleo(puerto: MessagePort): Nucleo {
       const pendiente = pendientes.get(data.id);
       pendientes.delete(data.id);
       if (data.ok) pendiente?.cumplir(data.datos as never);
-      else pendiente?.fallar(new ErrorDelNucleo(data.error?.codigo ?? "desconocido", data.error?.mensaje ?? "", data.error?.revision));
+      else pendiente?.fallar(new ErrorDelNucleo(CODIGOS.includes(data.error?.codigo) ? data.error.codigo : "fallo", data.error?.mensaje ?? "", data.error?.revision));
     }
   });
 

@@ -59,7 +59,7 @@ describe("los mensajes con el núcleo", () => {
     const de = (id: number) => recibido.find((r) => r.id === id && "ok" in r);
     expect(de(1)).toEqual({ id: 1, ok: true, datos: { si: true } });
     expect(de(2).error).toEqual({ codigo: "sin_guardar", mensaje: "no" });
-    expect(de(3).error.codigo).toBe("metodo_desconocido");
+    expect(de(3).error.codigo).toBe("no_existe");
     expect(de(4).datos).toBe("cortado");
   });
 
