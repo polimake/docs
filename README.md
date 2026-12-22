@@ -7,8 +7,8 @@ Lo que es del editor se cambia aquí y se empuja **antes** que la app que lo
 consume, y luego se sube el puntero del submódulo.
 
 Bloques: texto, encabezados 1–3, listas (viñetas, numerada, tareas),
-desplegable, nota destacada, cita, divisor, tabla y bloques de Media (foto o
-vídeo de la biblioteca). Menú «/», «Insertar bloque», barra flotante de
+desplegable, nota destacada, cita, bloque de código, divisor, tabla y bloques de Media (foto o
+vídeo de la biblioteca). Menú «/», botón «+» junto a cada bloque, barra flotante de
 formato con enlace, asa para arrastrar o mover bloques. Sin colaboración en
 vivo (se quitó en studio#492).
 
@@ -38,7 +38,7 @@ import { BlockEditor, markdownToDoc, type BlockEditorHandle } from "@pm/docs";
 <BlockEditor
   initialValue={markdownToDoc(md)}          // o los bloques guardados
   onChange={() => marcarSinGuardar()}
-  onEditorReady={(h: BlockEditorHandle) => (editor.current = h)} // getDoc(), getMarkdown(), focusStart()
+  onEditorReady={(h: BlockEditorHandle) => (editor.current = h)} // getDoc(), getMarkdown(), focusStart(), openSearch()
   surface="page"                            // "column" (pestaña) | "page" (hoja)
   idioma="es"                               // textos del paquete: "es" | "en"
   media={null}                              // sin biblioteca: no hay bloques de foto ni vídeo
@@ -50,6 +50,11 @@ import { BlockEditor, markdownToDoc, type BlockEditorHandle } from "@pm/docs";
 - **Zoom del documento**: con el editor montado, Ctrl/Cmd + rueda, pellizcar en el
   trackpad y Ctrl/Cmd + `+` `−` `0` agrandan solo la hoja (o el título y el texto
   en `column`), desde el centro, y no la página entera (`lib/zoom.ts`, del 50 % al 300 %).
+- **Buscar y reemplazar**: Ctrl/Cmd + F con el foco en el editor, o `openSearch()`.
+- **Índice**: a la derecha de la hoja, con dos títulos o más y sitio para él (880 px).
+- **Tablas**: los mandos salen en la tabla que está bajo el puntero o el cursor. El
+  encabezado es siempre la primera fila, que es lo que sabe guardar Markdown.
+- **Código**: se colorea con `lowlight` si el bloque tiene lenguaje; solo pinta.
 
 ### `media` (opcional): la biblioteca del anfitrión
 
@@ -90,3 +95,25 @@ Dentro de la app que lo consume (necesita `@polimake/ui` resuelto):
 npx tsc --noEmit -p packages/docs
 cd packages/docs && npx vitest run
 ```
+
+## Plugin del escritorio (`plugin/`)
+
+El mismo editor como plugin del núcleo de `polimake/desktop` (contrato 1,
+borrador: su decisión 0022). Es un adaptador: `src/` no sabe que existe.
+
+```sh
+pnpm install --lockfile=false                  # en la raíz: también trae react y lucide-react
+(cd plugin && pnpm install --ignore-workspace) # sus herramientas, aparte de las de @pm/docs
+npm run build:plugin                           # desde la raíz → dist-plugin/
+cd plugin && pnpm run test                     # mensajes y guardado, con el núcleo falso
+pnpm run check-types
+pnpm run test:navegador                        # dist-plugin/ en Chrome, en un marco aislado
+pnpm run ver                                   # para probarlo a mano: http://127.0.0.1:5197
+```
+
+Necesita `@polimake/ui` compilado (`packages/ui/dist` de la brand). Si no está
+donde lo tienen Studio o el escritorio, se dice con `POLIMAKE_UI=<…/packages/ui>`,
+en el entorno o en `plugin/.env.local`.
+
+Para verlo en la app: copiar lo de `dist-plugin/` en `plugins/docs/`, en la raíz de
+`polimake/desktop` (sin subirlo a git), y lanzar allí `cargo xtask dev`.

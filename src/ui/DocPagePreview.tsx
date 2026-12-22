@@ -11,6 +11,7 @@ import {
   StudioBlockTable,
   type StudioBlockNodeVariant,
 } from "@polimake/ui";
+import { CODE_BLOCK_CLASS } from "../lib/codeBlockClass";
 import { sanitizeMediaUrl } from "../lib/mediaUrl";
 
 /**
@@ -109,6 +110,12 @@ function renderBlock(node: DocNode, key: React.Key): React.ReactNode {
         <StudioBlockNode key={key} variant="quote">
           {renderBlocks(childrenOf(node))}
         </StudioBlockNode>
+      );
+    case "codeBlock":
+      return (
+        <pre key={key} className={CODE_BLOCK_CLASS}>
+          {renderInline(node)}
+        </pre>
       );
     case "horizontalRule":
       return (

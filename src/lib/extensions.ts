@@ -12,14 +12,18 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import { studioBlockNodeClass as cls, type StudioBlockNodeVariant } from "@polimake/ui";
 import { DividerView } from "../ui/blockViews";
 import { Callout, ExitBlock, Toggle } from "./blocks";
+import { StudioCodeBlock } from "./codeBlock";
+import { StudioListItem, StudioOrderedList } from "./lists";
 import { MmMedia } from "./mmMedia";
 import { SlashCommand } from "./slash";
+import { HtmlComment } from "./comment";
+import { StudioTable } from "./table";
 
 /**
  * El catálogo de Docs sobre Tiptap (studio#492): lo mismo que tenía con Plate —
  * títulos H1–H3, cita, divisor, nota destacada, desplegable, listas (viñetas,
  * numerada, tareas), tabla, negrita/cursiva/subrayado/tachado/código/resaltado,
- * enlace y el bloque de Media— sin bloques de código.
+ * enlace y el bloque de Media— más los bloques de código.
  *
  * El aspecto es el del kit: los nodos con texto llevan las clases de
  * `StudioBlockNode` en su propio DOM (sin un componente de React por bloque);
@@ -114,8 +118,8 @@ export function buildBlockEditorExtensions({
       strike: { HTMLAttributes: attrs("strike") },
       code: { HTMLAttributes: attrs("code") },
       bulletList: { HTMLAttributes: attrs("bulletList") },
-      orderedList: { HTMLAttributes: attrs("orderedList") },
-      listItem: { HTMLAttributes: attrs("listItem") },
+      orderedList: false,
+      listItem: false,
       link: {
         // Se abre con Ctrl/Cmd+clic (o clic en solo lectura): BlockEditor.
         openOnClick: false,
@@ -127,6 +131,9 @@ export function buildBlockEditorExtensions({
       dropcursor: { color: false, width: 2, class: "rounded-pill bg-info/60" },
     }),
     StudioHeading,
+    StudioCodeBlock,
+    StudioListItem.configure({ HTMLAttributes: attrs("listItem") }),
+    StudioOrderedList.configure({ HTMLAttributes: attrs("orderedList") }),
     StudioDivider,
     Highlight.configure({ HTMLAttributes: attrs("highlight") }),
     TaskList.configure({ HTMLAttributes: attrs("taskList") }),
@@ -136,15 +143,17 @@ export function buildBlockEditorExtensions({
       a11y: { checkboxLabel: () => taskLabel },
     }),
     TableKit.configure({
-      table: {
-        resizable: false,
-        HTMLAttributes: attrs("tableGrid"),
-        View: StudioTableView,
-      },
+      table: false,
       tableRow: { HTMLAttributes: attrs("row") },
       tableCell: { HTMLAttributes: attrs("cell") },
       tableHeader: { HTMLAttributes: attrs("headerCell") },
     }),
+    StudioTable.configure({
+      resizable: false,
+      HTMLAttributes: attrs("tableGrid"),
+      View: StudioTableView,
+    }),
+    HtmlComment,
     Callout,
     Toggle,
     ExitBlock,

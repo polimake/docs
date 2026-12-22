@@ -1,0 +1,26 @@
+{
+  "name": "@pm/docs-plugin",
+  "private": true,
+  "type": "module",
+  "description": "Herramientas para compilar y probar el plugin de escritorio. Van aparte para no tocar las dependencias de @pm/docs, que Studio tiene fijadas en su lockfile.",
+  "scripts": {
+    "build": "vite build",
+    "check-types": "node comprobar-tipos.mjs",
+    "test": "vitest run",
+    "test:navegador": "node pruebas/navegador.mjs",
+    "ver": "node pruebas/navegador.mjs --ver"
+  },
+  "devDependencies": {
+    "@fontsource-variable/funnel-sans": "5.3.1",
+    "@fontsource-variable/newsreader": "5.3.1",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "playwright-core": "1.66.1",
+    "tailwindcss": "4.3.5",
+    "tw-animate-css": "1.5.0",
+    "typescript": "6.0.3",
+    "vite": "8.4.5",
+    "vitest": "4.1.12"
+  }
+}

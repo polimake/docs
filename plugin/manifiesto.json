@@ -1,0 +1,12 @@
+{
+  "id": "docs",
+  "nombre": "Documentos",
+  "tipo": "editor",
+  "version": "0.1.0",
+  "contrato": 1,
+  "entrada": "index.html",
+  "formatos": { "propios": ["md"], "importa": [] },
+  "necesita": ["documento"],
+  "aprovecha": [],
+  "herramientas": []
+}

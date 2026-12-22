@@ -61,6 +61,8 @@ export const BLOCK_CATALOGUE: BlockCatalogueItem[] = [
   block("toggle", "blockEditor.slash.toggle", "toggle", ["desplegable", "toggle", "collapse", "plegable"], (c) => c.setParagraph().wrapIn("toggle")),
   block("callout", "blockEditor.slash.callout", "callout", ["nota", "destacado", "callout", "aviso"], (c) => c.wrapIn("callout")),
   block("quote", "blockEditor.slash.quote", "quote", ["cita", "quote", "blockquote"], (c) => c.setBlockquote()),
+  // Sin icono propio en el kit: el de texto.
+  block("code-block", "blockEditor.slash.codeBlock", "paragraph", ["codigo", "código", "code", "pre", "```"], (c) => c.setCodeBlock()),
   block("divider", "blockEditor.slash.divider", "divider", ["divisor", "separador", "divider", "hr", "linea"], (c) => c.setHorizontalRule()),
   block("table", "blockEditor.slash.table", "table", ["tabla", "table", "grid"], (c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: false })),
   media("image", "blockEditor.slash.image", ["imagen", "foto", "image", "media", "biblioteca"]),

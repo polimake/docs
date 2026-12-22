@@ -8,13 +8,20 @@ import { TextosProvider, crearTraducir, type Idioma, type Traducir } from "./tex
 
 import type { BlockHost } from "./lib/catalogue";
 import { EMPTY_DOC, docOf, type BlockDoc } from "./lib/doc";
+import { CodeColors } from "./lib/codeColors";
 import { buildBlockEditorExtensions } from "./lib/extensions";
 import { tidyMarkdown } from "./lib/markdown";
 import { buildMmMediaNode } from "./lib/mmMedia";
+import { Search } from "./lib/search";
 import { useZoomDeHoja } from "./lib/zoom";
 import { BlockHandle } from "./ui/BlockHandle";
 import { FloatingToolbar } from "./ui/FloatingToolbar";
-import { InsertBlockMenu, SlashMenu } from "./ui/SlashMenu";
+import { CodeLanguage } from "./ui/CodeLanguage";
+import { Outline } from "./ui/Outline";
+import { SearchBar } from "./ui/SearchBar";
+import { SlashMenu } from "./ui/SlashMenu";
+import { TableControls } from "./ui/TableControls";
+import { Viewport } from "./ui/Viewport";
 
 /** Lo que el anfitrión puede pedirle al editor (guardar, volver al texto). */
 export interface BlockEditorHandle {
@@ -23,6 +30,8 @@ export interface BlockEditorHandle {
   /** El documento en Markdown, para `markdown_cache` ("" si falla). */
   getMarkdown: () => string;
   focusStart: () => void;
+  /** Abre el buscador (también con Ctrl/Cmd + F, con el foco en el editor). */
+  openSearch: () => void;
 }
 
 /** Una ficha de la biblioteca (foto o vídeo), como la da el anfitrión. */
@@ -161,10 +170,15 @@ function Editor({
   // Una vez por editor. Con las MISMAS opciones en cada pintado `useEditor` no
   // vuelve a configurar la vista (compara por identidad).
   const [options] = React.useState(() => ({
-    extensions: buildBlockEditorExtensions({
-      placeholder: label,
-      taskLabel: t("blockEditor.completeTask"),
-    }),
+    extensions: [
+      ...buildBlockEditorExtensions({
+        placeholder: label,
+        taskLabel: t("blockEditor.completeTask"),
+      }),
+      // Solo pintan: los conversores sin editor no los necesitan.
+      CodeColors,
+      Search,
+    ],
     content: docOf(initialValue),
     editorProps: {
       attributes: { "aria-label": label, class: "outline-none" },
@@ -185,6 +199,25 @@ function Editor({
     if (editor && editor.isEditable === readOnly) editor.setEditable(!readOnly);
   }, [editor, readOnly]);
 
+  const [searching, setSearching] = React.useState(false);
+  const openSearch = React.useCallback(() => {
+    setSearching(true);
+    containerRef.current?.querySelector<HTMLInputElement>("[data-docs-search]")?.select();
+  }, []);
+  // Ctrl/Cmd + F (o + H) busca en el documento y no en la página, si se está en él.
+  React.useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      if (event.key.toLowerCase() !== "f" && !(event.ctrlKey && event.key.toLowerCase() === "h")) return;
+      event.preventDefault();
+      openSearch();
+    };
+    container.addEventListener("keydown", onKeyDown);
+    return () => container.removeEventListener("keydown", onKeyDown);
+  }, [openSearch]);
+
   const onEditorReadyRef = React.useRef(onEditorReady);
   onEditorReadyRef.current = onEditorReady;
   React.useEffect(() => {
@@ -201,8 +234,9 @@ function Editor({
       focusStart: () => {
         editor.commands.focus("start");
       },
+      openSearch,
     });
-  }, [editor]);
+  }, [editor, openSearch]);
 
   const [pickerKind, setPickerKind] = React.useState<"image" | "video" | null>(null);
   const requestMediaInsert = React.useCallback(
@@ -248,16 +282,20 @@ function Editor({
       <StudioBlockEditorSurface
         ref={containerRef}
         variant={surface}
-        className={className}
+        // En una hoja estrecha, el mismo hueco a la izquierda que la columna: caben el asa y el «+».
+        className={[
+          "max-sm:[&_[data-slot=studio-block-editor-sheet]>div]:pl-12",
+          // Al arrastrar un bloque (lo marca el asa), los demás se atenúan.
+          "[&_.ProseMirror>*]:transition-opacity [&_.ProseMirror>*]:duration-200",
+          "data-[block-dragging]:[&_[data-docs-table-controls]]:hidden",
+          "data-[block-dragging]:[&_.ProseMirror>:not(.ProseMirror-selectednode)]:opacity-35",
+          className,
+        ].filter(Boolean).join(" ")}
         header={
-          header || editing ? (
+          // En columna, siempre con cabecera al editar: así el que se desplaza es el contenedor.
+          header || pasteNotice || (editing && surface === "column") ? (
             <>
               {header}
-              {editing ? (
-                <div className="mt-3">
-                  <InsertBlockMenu editor={editing} host={host} />
-                </div>
-              ) : null}
               {pasteNotice ? (
                 <p role="status" className="mt-2 text-xs text-muted-foreground">
                   {pasteNotice}
@@ -271,11 +309,28 @@ function Editor({
           <EditorContent editor={editor} className={contentClassName} />
         )}
         toolbar={
-          editing ? (
+          editor ? (
             <>
-              <FloatingToolbar editor={editing} containerRef={containerRef} />
-              <BlockHandle editor={editing} containerRef={containerRef} />
-              <SlashMenu editor={editing} host={host} />
+              {editing ? (
+                <>
+                  <FloatingToolbar editor={editing} containerRef={containerRef} />
+                  <BlockHandle editor={editing} containerRef={containerRef} />
+                  <TableControls editor={editing} containerRef={containerRef} />
+                  <CodeLanguage editor={editing} containerRef={containerRef} />
+                  <SlashMenu editor={editing} host={host} />
+                </>
+              ) : null}
+              <Viewport containerRef={containerRef}>
+                {({ width }) => (
+                  <>
+                    {searching ? (
+                      <SearchBar editor={editor} editable={!readOnly} onClose={() => setSearching(false)} />
+                    ) : (
+                      <Outline editor={editor} containerRef={containerRef} width={width} />
+                    )}
+                  </>
+                )}
+              </Viewport>
             </>
           ) : undefined
         }

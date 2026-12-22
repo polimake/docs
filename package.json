@@ -13,11 +13,13 @@
     "./preview": "./src/preview.ts"
   },
   "scripts": {
+    "build:plugin": "cd plugin && node node_modules/vite/bin/vite.js build",
     "check-types": "tsc --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
     "@tiptap/core": "^3.35.1",
+    "@tiptap/extension-code-block": "^3.35.1",
     "@tiptap/extension-heading": "^3.35.1",
     "@tiptap/extension-highlight": "^3.35.1",
     "@tiptap/extension-horizontal-rule": "^3.35.1",
@@ -27,7 +29,8 @@
     "@tiptap/markdown": "^3.35.1",
     "@tiptap/pm": "^3.35.1",
     "@tiptap/react": "^3.35.1",
-    "@tiptap/starter-kit": "^3.35.1"
+    "@tiptap/starter-kit": "^3.35.1",
+    "lowlight": "^3.3.0"
   },
   "peerDependencies": {
     "lucide-react": ">=0.400.0",

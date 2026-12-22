@@ -1,0 +1,191 @@
+/**
+ * El plugin de documentos del escritorio: monta el `BlockEditor` de siempre y lo
+ * une al núcleo. Aquí solo se pinta; abrir y guardar está en `sesion.ts`.
+ */
+import * as React from "react";
+import { createRoot } from "react-dom/client";
+import { Button } from "@polimake/ui";
+import { BlockEditor, markdownToDoc, type BlockEditorHandle, type Idioma } from "../src/index";
+import { CONTRATO, ErrorDelNucleo, conectar, type Saludo } from "./nucleo";
+import { Sesion } from "./sesion";
+import { TEXTOS_DEL_PLUGIN } from "./textos";
+import "./estilos.css";
+
+/**
+ * `getMarkdown()` da "" si Tiptap no sabe pasarlo: con algo escrito, guardar eso
+ * sería vaciar el fichero.
+ */
+function markdownDe(editor: BlockEditorHandle): string {
+  const markdown = editor.getMarkdown();
+  const vacio = () => editor.getDoc().every((b) => b.type === "paragraph" && !b.content?.length);
+  if (!markdown && !vacio()) throw new Error("El editor no supo pasar el documento a Markdown");
+  return markdown;
+}
+
+const Aviso = ({ children, ...resto }: React.ComponentProps<"div">) => (
+  <div className="flex shrink-0 flex-wrap items-center gap-2 bg-muted px-4 py-2 text-sm" {...resto}>
+    {children}
+  </div>
+);
+
+const Mensaje = ({ children }: { children: React.ReactNode }) => (
+  <p role="status" className="grid h-full place-items-center p-6 text-center text-sm text-muted-foreground">
+    {children}
+  </p>
+);
+
+type Preferencias = Pick<Saludo, "tema" | "idioma">;
+
+/** Español si lo es (también es-ES, es-MX…); para los demás, inglés. */
+const idiomaDe = ({ idioma }: Preferencias): Idioma => (idioma?.slice(0, 2) === "es" ? "es" : "en");
+
+function vestir(preferencias: Preferencias) {
+  document.documentElement.lang = idiomaDe(preferencias);
+  document.documentElement.classList.toggle("dark", preferencias.tema === "oscuro");
+}
+
+function Documento({ sesion, idioma }: { sesion: Sesion; idioma: Idioma }) {
+  const vista = React.useSyncExternalStore(sesion.suscribir, () => sesion.vista);
+  const t = TEXTOS_DEL_PLUGIN[idioma];
+  const { clave, cuerpo, soloLectura, guardado } = vista;
+  const editorRef = React.useRef<BlockEditorHandle | null>(null);
+  // Ctrl/Cmd + F busca aquí, esté donde esté el foco: la ventana entera es el documento.
+  React.useEffect(() => {
+    const alPulsar = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "f") return;
+      e.preventDefault();
+      editorRef.current?.openSearch();
+    };
+    window.addEventListener("keydown", alPulsar);
+    return () => window.removeEventListener("keydown", alPulsar);
+  }, []);
+  const inicial = React.useMemo(() => (cuerpo === null ? null : markdownToDoc(cuerpo)), [clave, cuerpo]);
+
+  if (!inicial) return <Mensaje>{vista.errorAlAbrir ? t.errorAlAbrir : t.abriendo}</Mensaje>;
+  const copia = (
+    <Button size="sm" variant="outline" title={t.copiaDetalle} onClick={() => void sesion.guardarComo()}>
+      {t.copia}
+    </Button>
+  );
+  return (
+    <div className="flex h-full flex-col">
+      <header className="flex shrink-0 items-center justify-end px-4 py-2 text-xs text-muted-foreground">
+        <span role="status" className={guardado === "error" ? "shrink-0 text-destructive" : "shrink-0"}>
+          {soloLectura ? t.soloLectura : t[guardado]}
+        </span>
+      </header>
+      {vista.recuperado && guardado !== "conflicto" ? (
+        <Aviso role="status">
+          <span className="mr-auto">{t.recuperado}</span>
+          <Button size="sm" variant="outline" onClick={() => sesion.vistoLoRecuperado()}>
+            {t.entendido}
+          </Button>
+        </Aviso>
+      ) : null}
+      {soloLectura ? (
+        <Aviso>
+          <span className="mr-auto">{t[soloLectura]}</span>
+          {soloLectura === "fichero" ? copia : null}
+        </Aviso>
+      ) : null}
+      {vista.copiaFallida ? (
+        <Aviso role="alert">
+          <span className="mr-auto">{t.copiaFallida}</span>
+        </Aviso>
+      ) : null}
+      {guardado === "error" && !soloLectura ? (
+        <Aviso role="alert">
+          <span className="mr-auto">
+            {t.porque[vista.motivo as keyof typeof t.porque] ?? t.error}. {t.tuTextoSigue}
+          </span>
+          {copia}
+          <Button size="sm" onClick={() => void sesion.guardarYa()}>
+            {t.reintentar}
+          </Button>
+        </Aviso>
+      ) : null}
+      {guardado === "conflicto" ? (
+        <Aviso role="alert">
+          <span className="mr-auto">{t.avisoDeConflicto}</span>
+          {copia}
+          <Button size="sm" variant="outline" title={t.recargarDetalle} onClick={() => void sesion.recargar()}>
+            {t.recargar}
+          </Button>
+          <Button size="sm" title={t.quedarseDetalle} onClick={() => void sesion.quedarseConLoSuyo()}>
+            {t.quedarse}
+          </Button>
+        </Aviso>
+      ) : null}
+      <div className="relative min-h-0 flex-1">
+        <div className="absolute inset-0 flex flex-col">
+          <BlockEditor
+            key={clave}
+            initialValue={inicial}
+            surface="page"
+            idioma={idioma}
+            media={null}
+            readOnly={soloLectura !== null}
+            onEditorReady={(editor) => {
+              editorRef.current = editor;
+              sesion.editorListo(clave, () => markdownDe(editor));
+            }}
+            onChange={() => sesion.cambio()}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+async function arrancar() {
+  const raiz = createRoot(document.getElementById("raiz")!);
+  const nucleo = await conectar();
+  const sesion = new Sesion(nucleo);
+
+  // Todo puesto antes de saludar: con la primera petición empieza a llegar lo del núcleo.
+  let saludado = () => {};
+  const trasElSaludo = new Promise<void>((cumplir) => (saludado = cumplir));
+  nucleo.atender("alAbrir", async (datos: { ref: unknown; nombre: string }) => {
+    await trasElSaludo;
+    await sesion.abrir(datos);
+  });
+  nucleo.atender("alCerrar", () => sesion.cerrar());
+  nucleo.atender("herramienta", ({ nombre }: { nombre: string }) => {
+    throw new ErrorDelNucleo("no_existe", `Documentos no tiene la herramienta «${nombre}»`);
+  });
+  nucleo.escuchar("alCambiarFuera", (datos: { ref: unknown; revision: unknown }) => void sesion.cambioFuera(datos));
+
+  let cambiadas: Preferencias | undefined;
+  let alCambiarlas = (preferencias: Preferencias): void => void (cambiadas = preferencias);
+  nucleo.escuchar("alCambiarPreferencias", (preferencias: Preferencias) => alCambiarlas(preferencias));
+
+  let saludo: Saludo;
+  try {
+    saludo = await nucleo.pedir<Saludo>("nucleo.saludar", { contrato: CONTRATO });
+  } catch {
+    // Sin saludo no se sabe el idioma: el de Polimake.
+    raiz.render(<Mensaje>{TEXTOS_DEL_PLUGIN.es.sinSaludo}</Mensaje>);
+    return;
+  }
+  if (!saludo.capacidades?.includes("documento")) {
+    vestir(saludo);
+    raiz.render(<Mensaje>{TEXTOS_DEL_PLUGIN[idiomaDe(saludo)].sinDocumento}</Mensaje>);
+    return;
+  }
+
+  // Ctrl/Cmd + S guarda en el acto (y no la página, que es lo que haría el navegador).
+  window.addEventListener("keydown", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== "s") return;
+    e.preventDefault();
+    void sesion.guardarYa();
+  });
+  const pintar = (preferencias: Preferencias) => {
+    vestir(preferencias);
+    raiz.render(<Documento sesion={sesion} idioma={idiomaDe(preferencias)} />);
+  };
+  pintar(cambiadas ?? saludo);
+  alCambiarlas = pintar;
+  saludado();
+}
+
+void arrancar();
