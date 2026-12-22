@@ -155,7 +155,11 @@ else {
       await p.pagina.evaluate(() => nucleo.cerrar());
       assert.equal((await p.texto()).split("Escribe aquí").length - 1, 2);
     }),
-    probar("arrastrar un bloque por su asa", "", async ({ pagina, marco, hoja, texto }) => {
+    probar("arrastrar un bloque por su asa", "", async ({ pagina, marco, hoja, texto, foto }) => {
+      const opacidades = () => hoja.evaluate((e) => {
+        const raiz = e.closest(".ProseMirror") ?? e.querySelector(".ProseMirror");
+        return [...raiz.children].map((n) => [n.textContent.includes("Escribe aquí"), Number(getComputedStyle(n).opacity)]);
+      });
       await hoja.getByText("Escribe aquí").hover();
       const asa = await marco.getByRole("button", { name: "Arrastrar o mover bloque" }).boundingBox();
       const titulo = await hoja.getByRole("heading").boundingBox();
@@ -165,8 +169,13 @@ else {
       await pagina.mouse.move(titulo.x + 40, titulo.y + 20, { steps: 10 });
       await pagina.waitForTimeout(100);
       await pagina.mouse.move(titulo.x + 40, titulo.y + 4, { steps: 5 });
-      await pagina.waitForTimeout(100);
+      await pagina.waitForTimeout(350);
+      const durante = await opacidades();
+      assert.ok(durante.length > 1 && durante.every(([suyo, o]) => (suyo ? o === 1 : o < 0.5)), JSON.stringify(durante));
+      await foto("arrastrando");
       await pagina.mouse.up();
+      await pagina.waitForTimeout(350);
+      assert.ok((await opacidades()).every(([, o]) => o === 1), "al soltar, todo como antes");
       await hoja.locator("p:first-child", { hasText: "Escribe aquí" }).waitFor();
       await pagina.evaluate(() => nucleo.cerrar());
       const t = await texto();
@@ -247,7 +256,7 @@ else {
       await parrafo.click();
       await pagina.keyboard.press("End");
       await pagina.keyboard.press("Enter");
-      await pagina.waitForTimeout(200);
+      await pagina.waitForTimeout(500);
       const nueva = await mas.boundingBox();
       assert.ok(nueva.y > m.y + 15, `no baja: ${m.y} → ${nueva.y}`);
       await foto("linea-nueva");
@@ -256,6 +265,48 @@ else {
       await pagina.keyboard.type("Nuevo");
       await pagina.evaluate(() => nucleo.cerrar());
       assert.equal(await texto(), editado("\n\n## Nuevo"));
+    }),
+    probar("el asa y el «+» solo se ven cuando hacen falta", "", async ({ pagina, marco, hoja }) => {
+      const mas = marco.getByRole("button", { name: "Insertar bloque" });
+      const asa = marco.getByRole("button", { name: "Arrastrar o mover bloque" });
+      const opacidad = (x) => x.evaluate((e) => { let o = 1; for (let n = e; n; n = n.parentElement) o *= getComputedStyle(n).opacity; return o; });
+      const llega = async (a, que) => {
+        const fin = Date.now() + 4000;
+        while ((await opacidad(mas)) !== a || (await opacidad(asa)) !== a) {
+          assert.ok(Date.now() < fin, `${que}: ${await opacidad(mas)} y ${await opacidad(asa)}`);
+          await pagina.waitForTimeout(40);
+        }
+      };
+      const parrafo = await hoja.getByText("Escribe aquí").boundingBox();
+      assert.equal(await mas.count(), 0, "al abrir no están");
+      await pagina.mouse.move(parrafo.x + 100, parrafo.y + 8);
+      await pagina.waitForTimeout(80);
+      assert.equal(await opacidad(mas), 0, "de paso no sale");
+      await llega(1, "al quedarse");
+      // A otro bloque: se va del viejo antes de salir en el nuevo.
+      const antes = await mas.boundingBox();
+      const titulo = await hoja.getByRole("heading").boundingBox();
+      await pagina.mouse.move(titulo.x + 60, titulo.y + 10);
+      await pagina.waitForTimeout(90);
+      assert.ok((await opacidad(mas)) < 1, "se desvanece");
+      assert.equal((await mas.boundingBox()).y, antes.y, "sin saltar");
+      await llega(1, "en el otro bloque");
+      assert.ok((await mas.boundingBox()).y < antes.y);
+      await pagina.mouse.move(parrafo.x + 100, parrafo.y + 8);
+      await pagina.waitForTimeout(500);
+      await llega(0, "al parar");
+      const caja = await mas.boundingBox();
+      await pagina.mouse.move(caja.x + 10, caja.y + 10, { steps: 3 });
+      await llega(1, "al ponerse encima");
+      await pagina.waitForTimeout(2000);
+      assert.equal(await opacidad(mas), 1, "encima no se va");
+      await pagina.mouse.click(parrafo.x + 100, parrafo.y + 8);
+      await pagina.keyboard.press("End");
+      await pagina.keyboard.type("x");
+      await llega(0, "al escribir");
+      await pagina.keyboard.press("Enter");
+      await llega(1, "en una línea nueva");
+      await llega(0, "y al rato, no");
     }),
     probar("tema e idioma cambian en vivo", "", async ({ pagina, marco, hoja }) => {
       await hoja.getByText("Escribe aquí").click();

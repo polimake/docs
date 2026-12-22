@@ -251,6 +251,9 @@ function Editor({
         // En una hoja estrecha, el mismo hueco a la izquierda que la columna: caben el asa y el «+».
         className={[
           "max-sm:[&_[data-slot=studio-block-editor-sheet]>div]:pl-12",
+          // Al arrastrar un bloque (lo marca el asa), los demás se atenúan.
+          "[&_.ProseMirror>*]:transition-opacity [&_.ProseMirror>*]:duration-200",
+          "data-[block-dragging]:[&_.ProseMirror>:not(.ProseMirror-selectednode)]:opacity-35",
           className,
         ].filter(Boolean).join(" ")}
         header={
