@@ -102,7 +102,8 @@ El mismo editor como plugin del núcleo de `polimake/desktop` (contrato 1,
 borrador: su decisión 0022). Es un adaptador: `src/` no sabe que existe.
 
 ```sh
-cd plugin && pnpm install --ignore-workspace   # sus herramientas, aparte de las de @pm/docs
+pnpm install --lockfile=false                  # en la raíz: también trae react y lucide-react
+(cd plugin && pnpm install --ignore-workspace) # sus herramientas, aparte de las de @pm/docs
 npm run build:plugin                           # desde la raíz → dist-plugin/
 cd plugin && pnpm run test                     # mensajes y guardado, con el núcleo falso
 pnpm run check-types
@@ -113,3 +114,6 @@ pnpm run ver                                   # para probarlo a mano: http://12
 Necesita `@polimake/ui` compilado (`packages/ui/dist` de la brand). Si no está
 donde lo tienen Studio o el escritorio, se dice con `POLIMAKE_UI=<…/packages/ui>`,
 en el entorno o en `plugin/.env.local`.
+
+Para verlo en la app: copiar lo de `dist-plugin/` en `plugins/docs/`, en la raíz de
+`polimake/desktop` (sin subirlo a git), y lanzar allí `cargo xtask dev`.

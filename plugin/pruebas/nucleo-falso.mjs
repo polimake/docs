@@ -15,7 +15,8 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
   let cola = Promise.resolve();
   let siguiente = 1;
   const vale = (ref) => {
-    if (caducadas.has(ref) || !ficheros.has(ref)) throw error("no_existe");
+    if (caducadas.has(ref)) throw error("sin_permiso");
+    if (!ficheros.has(ref)) throw error("no_existe");
   };
   const falso = {
     ficheros,
@@ -60,7 +61,7 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
   const metodos = {
     "nucleo.saludar": ({ contrato }) => {
       if (contrato !== 1) throw error("contrato");
-      return { capacidades, tema, idioma };
+      return { contrato: 1, capacidades, version: "0.0.0", tema, idioma };
     },
     "documento.leer": ({ ref }) => {
       vale(ref);
@@ -108,10 +109,11 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
     }
     if (!data.metodo) return;
     pedidos.push(data);
-    // Lo de `documento.*`, de uno en uno y en el orden en que llega.
+    // Lo de `documento.*`, de uno en uno y en el orden en que llega. Mientras se
+    // elige sitio en «guardar como», lo de detrás no espera.
     const turno = cola;
     let acabar = () => {};
-    if (data.metodo.startsWith("documento.")) cola = new Promise((r) => (acabar = r));
+    if (data.metodo.startsWith("documento.") && data.metodo !== "documento.guardarComo") cola = new Promise((r) => (acabar = r));
     await turno;
     if (falso.retardo) await new Promise((r) => setTimeout(r, falso.retardo));
     try {
