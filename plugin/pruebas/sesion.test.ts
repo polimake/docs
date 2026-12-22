@@ -1,0 +1,214 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { crearNucleo } from "../nucleo";
+import { ESPERA_DEL_GUARDADO, Sesion } from "../sesion";
+import { crearNucleoFalso } from "./nucleo-falso.mjs";
+
+const cerrar: (() => void)[] = [];
+afterEach(() => cerrar.splice(0).forEach((f) => f()));
+
+/** Una sesión con un editor de mentira que escribe las viñetas con «-», como el de verdad. */
+function montar() {
+  const { port1, port2 } = new MessageChannel();
+  cerrar.push(() => (port1.close(), port2.close()));
+  const falso = crearNucleoFalso(port2);
+  const nucleo = crearNucleo(port1);
+  const sesion = new Sesion(nucleo);
+  nucleo.atender("alAbrir", (d: { ref: unknown; nombre: string }) => sesion.abrir(d));
+  nucleo.atender("alCerrar", () => sesion.cerrar());
+  nucleo.escuchar("alCambiarFuera", (d: { ref: unknown; revision: unknown }) => void sesion.cambioFuera(d));
+  const editor = { texto: "" };
+  let clave = 0;
+  sesion.suscribir(() => {
+    if (sesion.vista.clave === clave || sesion.vista.cuerpo === null) return;
+    clave = sesion.vista.clave;
+    editor.texto = sesion.vista.cuerpo.replace(/^\* /gm, "- ").trimEnd() + "\n";
+    sesion.editorListo(clave, () => editor.texto);
+  });
+  const escribir = (texto: string) => ((editor.texto = texto), sesion.cambio());
+  const abrir = (ref: string) => (sesion.abrir({ ref, nombre: `${ref}.md` }));
+  return { falso, sesion, editor, escribir, abrir };
+}
+const RARO = "\uFEFF---\r\ntitle: A\r\n---\r\n\r\n* uno\r\n* dos\r\n\r\n\r\nFin";
+
+describe("abrir y guardar", () => {
+  it("sin editar no se escribe nada, ni al guardar ni al cerrar", async () => {
+    const m = montar();
+    m.falso.poner("a", RARO);
+    await m.abrir("a");
+    expect(m.sesion.vista.cuerpo).toBe("* uno\n* dos\n\n\nFin");
+    expect(await m.sesion.guardarYa()).toBe(true);
+    await m.falso.cerrar();
+    expect(m.falso.pidio("documento.guardar")).toHaveLength(0);
+    expect(m.falso.texto("a")).toBe(RARO);
+  });
+
+  it("al editar, solo cambia lo tocado: BOM, propiedades, saltos y viñetas siguen", async () => {
+    const m = montar();
+    m.falso.poner("a", RARO);
+    await m.abrir("a");
+    m.escribir(m.editor.texto.replace("- dos", "- dos y medio"));
+    expect(await m.sesion.guardarYa()).toBe(true);
+    expect(m.falso.texto("a")).toBe(RARO.replace("* dos", "* dos y medio"));
+    // Y si se deshace, vuelve a ser el fichero de antes, letra por letra.
+    m.escribir(m.editor.texto.replace("- dos y medio", "- dos"));
+    await m.sesion.guardarYa();
+    expect(m.falso.texto("a")).toBe(RARO);
+  });
+
+  it("guarda solo al rato, y avisa de sucio al empezar y al acabar", async () => {
+    const m = montar();
+    m.falso.poner("a", "Hola\n");
+    await m.abrir("a");
+    m.escribir("Hola a\n");
+    m.escribir("Hola a todos\n");
+    expect(m.sesion.vista.guardado).toBe("sin_guardar");
+    await vi.waitFor(() => expect(m.falso.texto("a")).toBe("Hola a todos\n"), ESPERA_DEL_GUARDADO + 1000);
+    await vi.waitFor(() => expect(m.falso.pidio("documento.sucio").map((p: any) => p.datos.sucio)).toEqual([true, false]));
+    expect(m.falso.pidio("documento.guardar")).toHaveLength(1);
+  });
+
+  it("lo que se escribe mientras guarda también se guarda", async () => {
+    const m = montar();
+    m.falso.poner("a", "Uno\n");
+    await m.abrir("a");
+    m.falso.retardo = 30;
+    m.escribir("Dos\n");
+    const guardado = m.sesion.guardarYa();
+    m.escribir("Tres\n");
+    expect(await guardado).toBe(true);
+    expect(m.falso.texto("a")).toBe("Tres\n");
+  });
+
+  it("lo que no está en UTF-8, o el editor no entiende, se queda en lectura", async () => {
+    const m = montar();
+    m.falso.poner("a", new Uint8Array([0x61, 0xf1, 0x6f]));
+    await m.abrir("a");
+    expect(m.sesion.vista).toMatchObject({ soloLectura: "codificacion", cuerpo: "año" });
+    m.falso.poner("b", "uno <!-- nota --> dos\n");
+    // Un editor que pierde el comentario.
+    const { sesion } = m;
+    const deVerdad = sesion.editorListo.bind(sesion);
+    sesion.editorListo = (clave) => deVerdad(clave, () => "uno dos\n");
+    await m.abrir("b");
+    expect(sesion.vista.soloLectura).toBe("no_se_conserva");
+    m.escribir("otra cosa\n");
+    await m.falso.cerrar();
+    expect(m.falso.pidio("documento.guardar")).toHaveLength(0);
+  });
+
+  it("si el núcleo dice que no se puede escribir, se abre en lectura", async () => {
+    const m = montar();
+    m.falso.poner("a", "Hola\n");
+    m.falso.soloLectura = "marcado";
+    await m.abrir("a");
+    expect(m.sesion.vista.soloLectura).toBe("fichero");
+  });
+
+  it("si guarda y lo siguiente falla, el núcleo sabe que sigue sucio", async () => {
+    const m = montar();
+    m.falso.poner("a", "Uno\n");
+    await m.abrir("a");
+    m.falso.retardo = 150;
+    m.escribir("Dos\n");
+    const guardado = m.sesion.guardarYa();
+    m.escribir("Tres\n");
+    await vi.waitFor(() => expect(m.falso.texto("a")).toBe("Dos\n"));
+    m.falso.falloAlGuardar = "disco_lleno";
+    expect(await guardado).toBe(false);
+    const orden = m.falso.pedidos.map((p: any) => (p.metodo === "documento.sucio" ? p.datos.sucio : p.metodo)).slice(1);
+    expect(orden).toEqual([true, "documento.guardar", true, "documento.guardar"]);
+  });
+
+  it("si el editor no sabe pasarlo a Markdown, no guarda", async () => {
+    const m = montar();
+    m.falso.poner("a", "Hola\n");
+    await m.abrir("a");
+    Object.defineProperty(m.editor, "texto", { get: () => { throw new Error("no sé"); } });
+    m.sesion.cambio();
+    expect(await m.sesion.guardarYa()).toBe(false);
+    expect(m.sesion.vista.guardado).toBe("error");
+    expect(m.falso.texto("a")).toBe("Hola\n");
+  });
+
+  it("al abrir otro guarda el de antes; si no puede, no lo abre", async () => {
+    const m = montar();
+    m.falso.poner("a", "A\n");
+    m.falso.poner("b", "B\n");
+    await m.abrir("a");
+    m.escribir("A2\n");
+    await m.falso.abrir("b", "b.md");
+    expect(m.falso.texto("a")).toBe("A2\n");
+    m.escribir("B2\n");
+    m.falso.falloAlGuardar = "disco_lleno";
+    await expect(m.falso.abrir("a", "a.md")).rejects.toMatchObject({ codigo: "sin_guardar" });
+    expect(m.editor.texto).toBe("B2\n");
+  });
+
+  it("lo que no existe da error", async () => {
+    const m = montar();
+    await expect(m.falso.abrir("nada")).rejects.toThrow();
+    expect(m.sesion.vista.errorAlAbrir).toBe(true);
+  });
+});
+
+describe("cambios desde fuera", () => {
+  const conConflicto = async () => {
+    const m = montar();
+    m.falso.poner("a", "Hola\n");
+    await m.abrir("a");
+    m.falso.cambiarFuera("a", "De fuera\n", { avisar: false });
+    m.escribir("Mío\n");
+    expect(await m.sesion.guardarYa()).toBe(false);
+    expect(m.sesion.vista.guardado).toBe("conflicto");
+    expect(m.falso.texto("a")).toBe("De fuera\n");
+    return m;
+  };
+
+  it("en conflicto no se pisa nada, ni al cerrar", async () => {
+    const m = await conConflicto();
+    await expect(m.falso.cerrar()).rejects.toMatchObject({ codigo: "conflicto" });
+    expect(m.falso.texto("a")).toBe("De fuera\n");
+    expect(m.editor.texto).toBe("Mío\n");
+  });
+
+  it("recargar trae lo de fuera", async () => {
+    const m = await conConflicto();
+    await m.sesion.recargar();
+    expect(m.editor.texto).toBe("De fuera\n");
+    expect(m.sesion.vista.guardado).toBe("guardado");
+    await m.falso.cerrar();
+  });
+
+  it("quedarse con lo suyo lo escribe encima", async () => {
+    const m = await conConflicto();
+    await m.sesion.quedarseConLoSuyo();
+    expect(m.falso.texto("a")).toBe("Mío\n");
+    // La revisión venía en el error: no hace falta releer el fichero.
+    expect(m.falso.pidio("documento.leer")).toHaveLength(1);
+    expect(m.sesion.vista.guardado).toBe("guardado");
+  });
+
+  it("sin cambios propios, recarga; con cambios, conflicto", async () => {
+    const m = montar();
+    m.falso.poner("a", "Hola\n");
+    await m.abrir("a");
+    m.falso.cambiarFuera("a", "De fuera\n");
+    await vi.waitFor(() => expect(m.editor.texto).toBe("De fuera\n"));
+    m.escribir("Mío\n");
+    m.falso.cambiarFuera("a", "Otra vez\n");
+    await vi.waitFor(() => expect(m.sesion.vista.guardado).toBe("conflicto"));
+    expect(m.editor.texto).toBe("Mío\n");
+  });
+
+  it("el aviso de lo que acaba de guardar él mismo no recarga", async () => {
+    const m = montar();
+    m.falso.poner("a", "Hola\n");
+    await m.abrir("a");
+    m.escribir("Mío\n");
+    await m.sesion.guardarYa();
+    const { clave } = m.sesion.vista;
+    m.falso.avisar("alCambiarFuera", { ref: "a", revision: m.falso.revision("a") });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(m.sesion.vista).toMatchObject({ clave, guardado: "guardado" });
+  });
+});

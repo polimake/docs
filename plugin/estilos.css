@@ -1,0 +1,17 @@
+@import "tailwindcss" source(none);
+@import "tw-animate-css";
+@import "@polimake/tokens/theme.css";
+@import "@polimake/ui/styles.css";
+@source "../src";
+@source "./*.tsx";
+/* El `@source` del kit lo pone `vite.config.mjs`, según dónde esté. */
+
+/* Las letras van dentro del CSS: en un marco aislado (sin origen), una letra en
+   su fichero solo carga si el núcleo la sirve con permiso de CORS. */
+@font-face { font-family: "Funnel Sans"; font-weight: 300 800; font-display: swap; src: url("./node_modules/@fontsource-variable/funnel-sans/files/funnel-sans-latin-wght-normal.woff2") format("woff2"); }
+@font-face { font-family: "Funnel Sans"; font-weight: 300 800; font-style: italic; font-display: swap; src: url("./node_modules/@fontsource-variable/funnel-sans/files/funnel-sans-latin-wght-italic.woff2") format("woff2"); }
+@font-face { font-family: "Newsreader"; font-weight: 200 800; font-display: swap; src: url("./node_modules/@fontsource-variable/newsreader/files/newsreader-latin-wght-normal.woff2") format("woff2"); }
+@font-face { font-family: "Newsreader"; font-weight: 200 800; font-style: italic; font-display: swap; src: url("./node_modules/@fontsource-variable/newsreader/files/newsreader-latin-wght-italic.woff2") format("woff2"); }
+
+html, body, #raiz { height: 100%; margin: 0; }
+body { background: var(--background); color: var(--foreground); }

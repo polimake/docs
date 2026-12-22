@@ -1,0 +1,295 @@
+/**
+ * `dist-plugin/` de verdad, en Chrome: un marco con `sandbox="allow-scripts"`, un
+ * núcleo falso fuera y los ficheros servidos SIN permiso de CORS, el caso peor.
+ * Falla si hay algo en la consola o si se pide algo que no sea de aquí.
+ *
+ *   node pruebas/navegador.mjs          las pruebas (CAPTURAS=<carpeta> guarda fotos)
+ *   node pruebas/navegador.mjs --ver    lo deja abierto en http://127.0.0.1:5197
+ */
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { extname, join, normalize } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const aqui = fileURLToPath(new URL(".", import.meta.url));
+const dist = join(aqui, "../../dist-plugin");
+const TIPOS = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json" };
+
+const servir = (carpeta, puerto, inicio) =>
+  new Promise((listo, mal) => {
+    const s = createServer(async (req, res) => {
+      const ruta = decodeURIComponent(new URL(req.url, "http://x").pathname);
+      try {
+        if (ruta === "/favicon.ico") return res.writeHead(204).end();
+        const cuerpo = ruta === "/" && inicio ? inicio() : await readFile(join(carpeta, normalize(ruta)));
+        res.writeHead(200, { "content-type": TIPOS[extname(ruta)] ?? "text/html", "cache-control": "no-store" }).end(cuerpo);
+      } catch {
+        res.writeHead(404).end();
+      }
+    });
+    s.on("error", mal).listen(puerto, "127.0.0.1", () => listo(s));
+  });
+
+const EJEMPLO = "---\ntitulo: Prueba\n---\n\n# Documento de prueba\n\nEscribe aquí, o pulsa «/» para insertar un bloque.\n\n* uno\n* dos\n\n|a|b|\n|-|-|\n|1|2|\n";
+const manifiesto = JSON.parse(await readFile(join(dist, "manifiesto.json"), "utf8"));
+const ver = process.argv.includes("--ver");
+let puertoDelPlugin;
+const anfitrion = () => `<!doctype html><meta charset="utf-8"><title>Núcleo falso</title>
+<style>nav[hidden]{display:none!important}html,body{height:100%;margin:0;display:flex;flex-direction:column;font:13px system-ui}iframe{flex:1;border:0}nav{display:flex;gap:8px;padding:8px;background:#222;color:#fff}</style>
+<nav hidden><b>Depuración · núcleo falso</b><button id="fuera">Cambiar desde fuera</button><button id="cerrar">Cerrar</button><button data-p='{"tema":"oscuro"}'>Oscuro</button><button data-p='{"tema":"claro"}'>Claro</button><button data-p='{"idioma":"es-ES"}'>Español</button><button data-p='{"idioma":"en"}'>Inglés</button><span id="dice"></span></nav>
+<script type="module">
+import { crearNucleoFalso } from "/nucleo-falso.mjs";
+const q = new URLSearchParams(location.search);
+const marco = document.createElement("iframe");
+marco.sandbox = "allow-scripts";
+marco.src = "http://127.0.0.1:${puertoDelPlugin}/${manifiesto.entrada}";
+addEventListener("message", (e) => {
+  if (e.source !== marco.contentWindow || e.data?.polimake !== "listo") return;
+  const { port1, port2 } = new MessageChannel();
+  const nucleo = (window.nucleo = crearNucleoFalso(port1, { manifiesto: ${JSON.stringify(manifiesto)}, capacidades: (q.get("capacidades") ?? "documento").split(","), tema: q.get("tema") ?? "claro", idioma: q.get("idioma") ?? "es" }));
+  nucleo.poner("ref-opaca", ${JSON.stringify(EJEMPLO)});
+  marco.contentWindow.postMessage({ polimake: "puerto" }, "*", [port2]);
+  if (!q.has("sinabrir")) window.abierto = nucleo.abrir("ref-opaca", "Prueba.md");
+});
+document.body.append(marco);
+if (${ver}) {
+  document.querySelector("nav").hidden = false;
+  const dice = (t) => (document.querySelector("#dice").textContent = t);
+  document.querySelector("#fuera").onclick = () => nucleo.cambiarFuera("ref-opaca", nucleo.texto("ref-opaca") + "\\nEscrito desde fuera.\\n");
+  const preferencias = { tema: "claro", idioma: "es-ES" };
+  for (const b of document.querySelectorAll("[data-p]")) b.onclick = () => nucleo.avisar("alCambiarPreferencias", Object.assign(preferencias, JSON.parse(b.dataset.p)));
+  document.querySelector("#cerrar").onclick = () => nucleo.cerrar().then(() => dice("Se puede cerrar"), (e) => dice("No se puede cerrar: " + e.codigo));
+}
+</script>`;
+
+const delPlugin = await servir(dist, 0);
+puertoDelPlugin = delPlugin.address().port;
+const deFuera = await servir(aqui, ver ? 5197 : 0, anfitrion);
+const URL_DE_FUERA = `http://127.0.0.1:${deFuera.address().port}/`;
+
+if (ver) console.log(`Abierto en ${URL_DE_FUERA}`);
+else {
+  const { chromium } = await import("playwright-core");
+  const navegador = await chromium.launch({ channel: "chrome" });
+
+  /** Una página nueva por prueba, a la vez que las demás. */
+  async function probar(nombre, consulta, hacer) {
+    const contexto = await navegador.newContext({ viewport: { width: 1100, height: 800 } });
+    const pagina = await contexto.newPage();
+    pagina.setDefaultTimeout(15000);
+    const problemas = [];
+    pagina.on("console", (m) => ["error", "warning"].includes(m.type()) && problemas.push(`consola: ${m.text()}`));
+    pagina.on("pageerror", (e) => problemas.push(`error: ${e.message}`));
+    pagina.on("requestfailed", (r) => problemas.push(`petición fallida: ${r.url()}`));
+    pagina.on("request", (r) => /^(http:\/\/127\.0\.0\.1:|data:|blob:)/.test(r.url()) || problemas.push(`petición a fuera: ${r.url()}`));
+    try {
+      await pagina.goto(URL_DE_FUERA + consulta);
+      const marco = pagina.frameLocator("iframe");
+      const texto = () => pagina.evaluate(() => nucleo.texto("ref-opaca"));
+      const hoja = marco.locator(".ProseMirror");
+      const foto = (f) => process.env.CAPTURAS && pagina.screenshot({ path: join(process.env.CAPTURAS, `${f}.png`) });
+      await hacer({ pagina, marco, hoja, texto, foto });
+      assert.deepEqual(problemas, []);
+      return `bien  ${nombre}`;
+    } catch (e) {
+      process.exitCode = 1;
+      return `MAL   ${nombre}\n${e.message}\n${problemas.join("\n")}`;
+    } finally {
+      await contexto.close();
+    }
+  }
+  /** Escribe al final del párrafo. */
+  const escribir = async ({ hoja, pagina }, que) => {
+    await hoja.getByText("Escribe aquí").click();
+    await pagina.keyboard.press("End");
+    await pagina.keyboard.type(que);
+  };
+  const editado = (que) => EJEMPLO.replace("un bloque.", `un bloque.${que}`);
+  const hasta = (pagina, texto) => pagina.waitForFunction((t) => nucleo.texto("ref-opaca") === t, texto);
+
+  const resultados = await Promise.all([
+    probar("abre aislado, con sus letras, y cerrar sin editar no escribe", "", async ({ pagina, marco, hoja, texto, foto }) => {
+      await hoja.getByRole("heading", { name: "Documento de prueba" }).waitFor();
+      await pagina.evaluate(() => abierto);
+      const dentro = pagina.frames()[1];
+      assert.equal(await dentro.evaluate(() => origin), "null");
+      const letras = () => [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family.replaceAll('"', ""));
+      await dentro.waitForFunction(() => [...document.fonts].filter((f) => f.status === "loaded").length >= 2);
+      assert.deepEqual([...new Set(await dentro.evaluate(letras))].sort(), ["Funnel Sans", "Newsreader"]);
+      await marco.getByText("Guardado", { exact: true }).waitFor();
+      await pagina.evaluate(() => nucleo.cerrar());
+      assert.equal(await pagina.evaluate(() => nucleo.pidio("documento.guardar").length), 0);
+      assert.equal(await texto(), EJEMPLO);
+      await foto("claro");
+    }),
+    probar("editar y Ctrl+S cambia solo lo tocado", "", async (p) => {
+      await escribir(p, " Más.");
+      await p.pagina.keyboard.press("Control+s");
+      await hasta(p.pagina, editado(" Más."));
+      await p.pagina.waitForFunction(() => nucleo.pidio("documento.sucio").length === 2);
+      assert.deepEqual(await p.pagina.evaluate(() => nucleo.pidio("documento.sucio").map((x) => x.datos.sucio)), [true, false]);
+    }),
+    probar("guarda solo", "", async (p) => {
+      await escribir(p, " Solo.");
+      await hasta(p.pagina, editado(" Solo."));
+    }),
+    probar("el menú «/» y la barra de formato funcionan dentro del marco", "", async (p) => {
+      await escribir(p, "");
+      await p.pagina.keyboard.press("Enter");
+      await p.pagina.keyboard.type("/");
+      await p.marco.getByText("Encabezado 2").waitFor();
+      assert.equal(await p.marco.getByText("Imagen de la biblioteca").count(), 0);
+      await p.foto("menu");
+      await p.pagina.keyboard.type("cita");
+      await p.pagina.keyboard.press("Enter");
+      await p.pagina.keyboard.type("Citado");
+      await p.pagina.keyboard.press("Shift+Home");
+      await p.pagina.keyboard.press("Control+b");
+      await p.pagina.keyboard.press("Control+s");
+      await p.pagina.waitForFunction(() => nucleo.texto("ref-opaca").includes("> **Citado**"));
+    }),
+    probar("copiar y pegar", "", async (p) => {
+      await escribir(p, "");
+      for (const tecla of ["Shift+Home", "Control+c", "End", "Enter", "Control+v"]) await p.pagina.keyboard.press(tecla);
+      await p.pagina.evaluate(() => nucleo.cerrar());
+      assert.equal((await p.texto()).split("Escribe aquí").length - 1, 2);
+    }),
+    probar("arrastrar un bloque por su asa", "", async ({ pagina, marco, hoja, texto }) => {
+      await hoja.getByText("Escribe aquí").hover();
+      const asa = await marco.getByRole("button", { name: "Arrastrar o mover bloque" }).boundingBox();
+      const titulo = await hoja.getByRole("heading").boundingBox();
+      await pagina.mouse.move(asa.x + asa.width / 2, asa.y + asa.height / 2);
+      await pagina.waitForTimeout(150); // el asa se recoloca en el siguiente fotograma
+      await pagina.mouse.down();
+      await pagina.mouse.move(titulo.x + 40, titulo.y + 20, { steps: 10 });
+      await pagina.waitForTimeout(100);
+      await pagina.mouse.move(titulo.x + 40, titulo.y + 4, { steps: 5 });
+      await pagina.waitForTimeout(100);
+      await pagina.mouse.up();
+      await hoja.locator("p:first-child", { hasText: "Escribe aquí" }).waitFor();
+      await pagina.evaluate(() => nucleo.cerrar());
+      const t = await texto();
+      assert.ok(t.indexOf("Escribe aquí") < t.indexOf("# Documento"));
+    }),
+    probar("bloques de código: editar uno cambia solo su línea, y se ponen con «/»", "", async ({ pagina, hoja, marco, texto, foto }) => {
+      const md = "Antes\n\n```js\nconst a = 1;\n\n\n  b();\n```\n\n* uno\n";
+      await hoja.getByText("Escribe aquí").waitFor();
+      await pagina.evaluate((md) => (nucleo.poner("codigo", md), nucleo.abrir("codigo", "codigo.md")), md);
+      await hoja.locator("pre").click({ position: { x: 60, y: 22 } });
+      await pagina.keyboard.press("End");
+      await pagina.keyboard.type(" // sí");
+      await pagina.keyboard.press("Shift+Home");
+      await pagina.waitForTimeout(200);
+      assert.equal(await marco.getByRole("button", { name: "Negrita" }).count(), 0);
+      await pagina.evaluate(() => nucleo.cerrar());
+      assert.equal(await pagina.evaluate(() => nucleo.texto("codigo")), md.replace("const a = 1;", "const a = 1; // sí"));
+      await hoja.getByText("Antes").click();
+      await pagina.keyboard.press("End");
+      await pagina.keyboard.press("Enter");
+      await pagina.keyboard.type("/código");
+      await marco.getByText("Bloque de código").waitFor();
+      await pagina.keyboard.press("Enter");
+      await pagina.keyboard.type("x * y");
+      await foto("codigo");
+      await pagina.evaluate(() => nucleo.cerrar());
+      assert.ok((await pagina.evaluate(() => nucleo.texto("codigo"))).startsWith("Antes\n\n```\nx * y\n```\n\n```js\n"));
+    }),
+    probar("cerrar con cambios los guarda", "", async (p) => {
+      await escribir(p, " Fin.");
+      await p.pagina.evaluate(() => nucleo.cerrar());
+      assert.equal(await p.texto(), editado(" Fin."));
+    }),
+    probar("cambio desde fuera sin nada propio: recarga", "", async ({ pagina, hoja }) => {
+      await hoja.getByText("Escribe aquí").waitFor();
+      await pagina.evaluate(() => nucleo.cambiarFuera("ref-opaca", "Desde fuera\n"));
+      await hoja.getByText("Desde fuera").waitFor();
+    }),
+    probar("conflicto: no pisa, no deja cerrar y se queda con lo suyo", "", async (p) => {
+      await p.hoja.getByText("Escribe aquí").waitFor();
+      await p.pagina.evaluate(() => nucleo.cambiarFuera("ref-opaca", "Desde fuera\n", { avisar: false }));
+      await escribir(p, " Mío.");
+      await p.pagina.keyboard.press("Control+s");
+      await p.marco.getByRole("alert").waitFor();
+      await p.foto("conflicto");
+      assert.equal(await p.texto(), "Desde fuera\n");
+      assert.equal(await p.pagina.evaluate(() => nucleo.cerrar().catch((e) => e.codigo)), "conflicto");
+      await p.marco.getByRole("button", { name: "Quedarme con la mía" }).click();
+      await hasta(p.pagina, editado(" Mío."));
+      await p.marco.getByRole("alert").waitFor({ state: "detached" });
+    }),
+    probar("conflicto: cargar la otra", "", async (p) => {
+      await escribir(p, " Mío.");
+      await p.pagina.evaluate(() => nucleo.cambiarFuera("ref-opaca", "Desde fuera\n"));
+      await p.marco.getByRole("button", { name: "Cargar la otra versión" }).click();
+      await p.hoja.getByText("Desde fuera").waitFor();
+      assert.equal(await p.texto(), "Desde fuera\n");
+    }),
+    probar("el «+» va entre el asa y el texto, y abre el menú en su línea", "", async ({ pagina, marco, hoja, texto, foto }) => {
+      const mas = marco.getByRole("button", { name: "Insertar bloque" });
+      const asa = marco.getByRole("button", { name: "Arrastrar o mover bloque" });
+      const parrafo = hoja.getByText("Escribe aquí");
+      await parrafo.click();
+      await pagina.waitForTimeout(150);
+      const [a, m, p] = await Promise.all([asa, mas, parrafo].map((x) => x.boundingBox()));
+      assert.ok(a.x + a.width <= m.x + 1 && m.x + m.width <= p.x, JSON.stringify({ a, m, p }));
+      assert.ok(Math.abs(a.y - m.y) <= 1, "a la misma altura");
+      assert.equal(await mas.count(), 1);
+      // Cancelar no deja rastro.
+      await mas.click();
+      await marco.getByText("Encabezado 2").waitFor();
+      await foto("mas");
+      await pagina.keyboard.type("zzz");
+      await pagina.keyboard.press("Escape");
+      await pagina.evaluate(() => nucleo.cerrar());
+      assert.equal(await texto(), EJEMPLO);
+      // Intro: el asa y el «+» pasan a la línea nueva, con el ratón quieto en otra.
+      await parrafo.click();
+      await pagina.keyboard.press("End");
+      await pagina.keyboard.press("Enter");
+      await pagina.waitForTimeout(200);
+      const nueva = await mas.boundingBox();
+      assert.ok(nueva.y > m.y + 15, `no baja: ${m.y} → ${nueva.y}`);
+      await foto("linea-nueva");
+      await mas.click();
+      await marco.getByText("Encabezado 2").click();
+      await pagina.keyboard.type("Nuevo");
+      await pagina.evaluate(() => nucleo.cerrar());
+      assert.equal(await texto(), editado("\n\n## Nuevo"));
+    }),
+    probar("tema e idioma cambian en vivo", "", async ({ pagina, marco, hoja }) => {
+      await hoja.getByText("Escribe aquí").click();
+      await pagina.evaluate(() => nucleo.avisar("alCambiarPreferencias", { tema: "oscuro", idioma: "fr" }));
+      await marco.getByText("Saved", { exact: true }).waitFor();
+      await marco.getByRole("button", { name: "Insert block" }).waitFor();
+      assert.equal(await pagina.frames()[1].evaluate(() => document.documentElement.className), "dark");
+    }),
+    probar("la barra de depuración no va dentro del plugin", "", async ({ marco, hoja }) => {
+      await hoja.getByText("Escribe aquí").waitFor();
+      assert.equal(await marco.getByText("Depuración").count(), 0);
+      for (const f of ["index.html", "plugin.js", "style.css"]) assert.ok(!/n[uú]cleo falso|depuraci[oó]n/i.test(await readFile(join(dist, f), "utf8")), f);
+    }),
+    probar("oscuro e inglés", "?tema=oscuro&idioma=en", async ({ pagina, marco, foto }) => {
+      await marco.getByText("Saved", { exact: true }).waitFor();
+      const [r] = await pagina.frames()[1].evaluate(() => {
+        const c = document.createElement("canvas").getContext("2d");
+        c.fillStyle = getComputedStyle(document.body).backgroundColor;
+        c.fillRect(0, 0, 1, 1);
+        return [...c.getImageData(0, 0, 1, 1).data];
+      });
+      assert.ok(r < 80, `el fondo no es oscuro (${r})`);
+      await foto("oscuro");
+    }),
+    probar("con medios o sin ellos, igual: no los pide", "?capacidades=documento,medios", async ({ pagina, hoja }) => {
+      await hoja.getByText("Escribe aquí").waitFor();
+      assert.equal(await pagina.evaluate(() => nucleo.pedidos.filter((x) => x.metodo.startsWith("medios")).length), 0);
+    }),
+    probar("sin «documento» no arranca y lo dice", "?capacidades=medios&sinabrir", async ({ marco }) => {
+      await marco.getByText("no puede abrir documentos").waitFor();
+    }),
+  ]);
+  await navegador.close();
+  console.log(resultados.join("\n"));
+  delPlugin.close();
+  deFuera.close();
+}
