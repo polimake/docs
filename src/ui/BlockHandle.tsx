@@ -4,7 +4,9 @@ import * as React from "react";
 import type { Editor } from "@tiptap/core";
 import { NodeSelection, Selection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
+import { Plus } from "lucide-react";
 import { StudioFloatingBlockHandle } from "@polimake/ui";
+import { openSlashAt } from "../lib/slash";
 import { useTextos } from "../textos";
 
 /** Un bloque de primer nivel: dónde está en el documento y su caja en el contenedor. */
@@ -30,6 +32,9 @@ function blockAt(view: EditorView, index: number): Block | null {
   const dom = view.nodeDOM(pos);
   return dom instanceof HTMLElement ? { pos, index, dom } : null;
 }
+
+/** Lo que ocupa el botón «+»: el asa se corre eso a la izquierda para dejarle su sitio. */
+const PLUS_WIDTH = 20;
 
 /** Margen (px) por encima y por debajo de un bloque que aún cuenta como suyo. */
 const SLACK = 4;
@@ -59,6 +64,9 @@ function blockAtY(view: EditorView, y: number): Block | null {
  * bloque de primer nivel que hay bajo el puntero (o el del cursor, al teclear).
  * Arrastrarla mueve el bloque (la caída la hace ProseMirror, con su línea);
  * su menú lo sube o lo baja, también sin ratón.
+ *
+ * A su derecha, pegado al texto, el botón «+»: abre el menú de bloques en esa
+ * línea, o en una nueva debajo si ya tiene algo.
  *
  * Se queda en el último bloque al salir el puntero o perder el foco el texto
  * (abrir su menú le quita el foco): solo deja de verse.
@@ -123,11 +131,18 @@ export function BlockHandle({
       pointerY = null;
       schedule();
     };
+    // Al escribir manda el cursor, aunque el puntero esté quieto sobre otro
+    // bloque: con Intro, el asa pasa a la línea nueva.
+    const onUpdate = () => {
+      pointerY = null;
+      schedule();
+    };
     container.addEventListener("pointermove", onMove);
     container.addEventListener("pointerleave", onLeave);
     container.addEventListener("scroll", schedule, true);
     window.addEventListener("resize", schedule);
     editor.on("transaction", schedule);
+    editor.on("update", onUpdate);
     schedule();
     return () => {
       cancelAnimationFrame(frame);
@@ -136,6 +151,7 @@ export function BlockHandle({
       container.removeEventListener("scroll", schedule, true);
       window.removeEventListener("resize", schedule);
       editor.off("transaction", schedule);
+      editor.off("update", onUpdate);
     };
   }, [editor, containerRef]);
 
@@ -185,18 +201,35 @@ export function BlockHandle({
   const count = editor.state.doc.childCount;
   if (!target || target.index >= count) return null;
   return (
-    <StudioFloatingBlockHandle
-      position={target}
-      handleRef={setHandle}
-      visible={shown}
-      dragging={dragging}
-      labels={{
-        handle: t("blockEditor.blockActions"),
-        moveUp: t("blockEditor.moveUp"),
-        moveDown: t("blockEditor.moveDown"),
-      }}
-      onMoveUp={target.index > 0 ? () => move(-1) : undefined}
-      onMoveDown={target.index < count - 1 ? () => move(1) : undefined}
-    />
+    <>
+      <StudioFloatingBlockHandle
+        position={{ ...target, left: target.left - PLUS_WIDTH }}
+        handleRef={setHandle}
+        visible={shown}
+        dragging={dragging}
+        labels={{
+          handle: t("blockEditor.blockActions"),
+          moveUp: t("blockEditor.moveUp"),
+          moveDown: t("blockEditor.moveDown"),
+        }}
+        onMoveUp={target.index > 0 ? () => move(-1) : undefined}
+        onMoveDown={target.index < count - 1 ? () => move(1) : undefined}
+      />
+      <button
+        type="button"
+        aria-label={t("blockEditor.insertBlock")}
+        title={t("blockEditor.insertBlock")}
+        // Sin quitarle el foco al texto: lo coge el buscador al abrirse.
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => openSlashAt(editor, target.pos)}
+        style={{ top: target.top, left: target.left }}
+        className={
+          "absolute z-10 -ml-7 mt-0.5 flex h-6 w-5 cursor-pointer select-none items-center justify-center rounded-inner text-muted-foreground/60 transition-opacity duration-100 hover:bg-muted hover:text-muted-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:opacity-100 " +
+          (shown && !dragging ? "opacity-100" : "opacity-0")
+        }
+      >
+        <Plus aria-hidden className="size-4" />
+      </button>
+    </>
   );
 }

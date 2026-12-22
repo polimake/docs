@@ -2,7 +2,7 @@ import { generateJSON, getSchema, resolveExtensions, type JSONContent } from "@t
 import { MarkdownManager } from "@tiptap/markdown";
 import { buildBlockEditorExtensions } from "./extensions";
 import { docOf, type BlockDoc } from "./doc";
-import { tidyMarkdown, withoutBom } from "./markdown";
+import { outsideCode, tidyMarkdown, withoutBom } from "./markdown";
 
 /**
  * El editor de Docs sin pintar: pasar Markdown o HTML a bloques y bloques a
@@ -23,35 +23,30 @@ function build() {
 let built: ReturnType<typeof build> | undefined;
 const headless = () => (built ??= build());
 
-const FENCE = /^(```|~~~)[^\n]*\n([\s\S]*?)\n?\1[ \t]*$/gm;
 // La dirección admite un nivel de paréntesis, como en Markdown: `(a(b)c)`.
 const IMAGE = /!\[([^\]\n]*)\]\(\s*<?([^\s()<>]*(?:\([^\s()]*\)[^\s()<>]*)*)>?(?:\s+"[^"]*")?\s*\)/g;
 
 /**
- * Lo que el Markdown trae y el catálogo de Docs no tiene pasa a algo que sí
- * pinta, sin perder el texto (si no, el conversor lo tira o lo deja suelto):
- *   • un bloque de código → un párrafo por línea, en letra de código;
- *   • una imagen → un enlace a su dirección (una foto de fuera no se incrusta:
- *     las del documento son bloques de Media, que se ponen desde el editor);
- *     sin dirección http(s), solo su texto.
+ * Las imágenes del Markdown, que el catálogo de Docs no tiene, pasan a un enlace a
+ * su dirección (una foto de fuera no se incrusta: las del documento son bloques
+ * de Media, que se ponen desde el editor); sin dirección http(s), solo su texto.
+ * Las de dentro de un bloque de código son código.
  */
 function toCatalogue(text: string): string {
-  return text
-    .replace(FENCE, (_match, _fence: string, body: string) =>
-      body
-        .split(/\r?\n/)
-        .filter((line) => line.trim())
-        .map((line) => `\`\` ${line.replace(/\s+$/, "")} \`\``)
-        .join("\n\n")
-    )
-    .replace(IMAGE, (_match, alt: string, url: string) => {
+  return outsideCode(text, (part) =>
+    part.replace(IMAGE, (_match, alt: string, url: string) => {
       const label = alt.trim();
       if (!/^https?:\/\//i.test(url)) return label;
       return `[${label || url}](${url})`;
-    });
+    })
+  );
 }
 
-/** Lo que quede en línea suelto en el primer nivel, dentro de un párrafo. */
+/**
+ * El texto que quede suelto donde van bloques, dentro de un párrafo: en el primer
+ * nivel y también dentro de una lista o una cita (el conversor deja así lo que va
+ * detrás de una sublista, y al guardar se juntaba con ella).
+ */
 function wrapLooseInline(blocks: JSONContent[]): BlockDoc {
   const { nodes } = headless();
   const out: BlockDoc = [];
@@ -66,7 +61,8 @@ function wrapLooseInline(blocks: JSONContent[]): BlockDoc {
     if (type.isInline) run.push(block);
     else {
       flush();
-      out.push(block);
+      const holdsBlocks = !type.isTextblock && !type.isLeaf && block.content;
+      out.push(holdsBlocks ? { ...block, content: wrapLooseInline(block.content!) } : block);
     }
   }
   flush();

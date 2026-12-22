@@ -19,12 +19,16 @@ describe("formato y conversores", () => {
   });
 
   it("lo que el catálogo no tiene pasa a algo que sí pinta, sin perder el texto", () => {
-    const doc = markdownToDoc("```js\nconst a = 1;\n```\n\n![logo](https://x.test/a.png)");
-    const texto = JSON.stringify(doc);
-    expect(texto).toContain("const a = 1;");
+    const texto = JSON.stringify(markdownToDoc("![logo](https://x.test/a.png)"));
     expect(texto).toContain("https://x.test/a.png");
-    expect(texto).not.toContain('"codeBlock"');
     expect(texto).not.toContain('"image"');
+  });
+
+  it("un bloque de código entra como tal, con su lenguaje", () => {
+    expect(markdownToDoc("```js\nconst a = 1;\n```")).toEqual([
+      { type: "codeBlock", attrs: { language: "js" }, content: [{ type: "text", text: "const a = 1;" }] },
+    ]);
+    expect(htmlToDoc("<pre><code>a\n  b</code></pre>").map((b) => b.type)).toEqual(["codeBlock"]);
   });
 
   it("HTML (Word) a bloques", () => {

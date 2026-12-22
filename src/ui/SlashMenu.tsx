@@ -5,15 +5,7 @@ import { createPortal } from "react-dom";
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
 import { TextSelection } from "@tiptap/pm/state";
-import { Plus } from "lucide-react";
-import {
-  Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  StudioBlockCommand,
-} from "@polimake/ui";
+import { StudioBlockCommand } from "@polimake/ui";
 import { useTextos } from "../textos";
 import { catalogueFor, filterCatalogue, type BlockCatalogueItem, type BlockHost } from "../lib/catalogue";
 import { slashKey, slashStateOf } from "../lib/slash";
@@ -60,6 +52,15 @@ function SlashSearch({ editor, host, pos }: { editor: Editor; host: BlockHost; p
     editor.view.focus();
   };
 
+  /** Sin elegir nada: lo tecleado vuelve como texto; con el botón «+», todo queda como estaba. */
+  const cancel = () => {
+    const { pos: at, fromButton, addedLine } = slashStateOf(editor.state);
+    close(fromButton ? "" : `/${search}`);
+    if (!addedLine || at === null) return;
+    const $at = editor.state.doc.resolve(at);
+    if ($at.parent.content.size === 0) editor.view.dispatch(editor.state.tr.delete($at.before(), $at.after()));
+  };
+
   const select = (item: BlockCatalogueItem) => {
     close("");
     item.run(editor, host);
@@ -81,15 +82,16 @@ function SlashSearch({ editor, host, pos }: { editor: Editor; host: BlockHost; p
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();
-          close(`/${search}`);
+          cancel();
         } else if (event.key === "Backspace" && !search) {
           // Retroceso con la búsqueda vacía borra la «/» sin más.
           event.preventDefault();
-          close("");
+          if (slashStateOf(editor.state).fromButton) cancel();
+          else close("");
         }
       }}
       // Al salir (clic fuera), lo tecleado vuelve al documento como texto.
-      onBlur={() => close(`/${search}`)}
+      onBlur={cancel}
       groups={GROUPS.map((group) => ({ id: group.group, label: t(group.labelKey) }))}
       items={items.map((item) => ({
         id: item.key,
@@ -104,55 +106,5 @@ function SlashSearch({ editor, host, pos }: { editor: Editor; host: BlockHost; p
         if (item) select(item);
       }}
     />
-  );
-}
-
-/** El mismo catálogo que «/», a mano sin teclado físico. */
-export function InsertBlockMenu({ editor, host }: { editor: Editor; host: BlockHost }) {
-  const inserted = React.useRef(false);
-  const { t } = useTextos();
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button type="button" variant="ghost" className="min-h-11 gap-2 text-sm text-muted-foreground">
-          <Plus aria-hidden className="size-4" />
-          {t("blockEditor.insertBlock")}
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="start"
-        onCloseAutoFocus={(event) => {
-          if (!inserted.current) return;
-          event.preventDefault();
-          inserted.current = false;
-          editor.commands.focus();
-        }}
-      >
-        {catalogueFor(host).map((item) => (
-          <DropdownMenuItem
-            key={item.key}
-            onSelect={() => {
-              inserted.current = true;
-              // En el párrafo vacío del final (si no lo hay, uno nuevo), y ahí
-              // el bloque elegido.
-              const { doc } = editor.state;
-              const last = doc.lastChild;
-              if (last?.type.name === "paragraph" && last.content.size === 0) {
-                editor.commands.focus("end");
-              } else {
-                editor
-                  .chain()
-                  .insertContentAt(doc.content.size, { type: "paragraph" })
-                  .focus("end")
-                  .run();
-              }
-              item.run(editor, host);
-            }}
-          >
-            {t(item.labelKey)}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
   );
 }

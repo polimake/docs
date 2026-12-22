@@ -68,6 +68,44 @@ describe("Markdown de ida y vuelta", () => {
     expect(idaYVuelta("Solo un párrafo.\n")).toBe("Solo un párrafo.\n");
   });
 
+  it.each([
+    ["con lenguaje y líneas en blanco dentro", "Antes\n\n```js\nuno\n\n\n\n  dos\n&nbsp;\n```\n\nDespués\n"],
+    ["con la información entera de la valla", "```ts title=\"a.ts\"\nx\n```\n"],
+    ["con otra valla dentro", "````md\n```js\na\n```\n````\n"],
+    ["con Markdown dentro, que es código", "```\n![a](https://x.test/a.png) **b** <i> &amp; 1 * 2\n# c\n```\n"],
+    ["vacío", "```\n```\n"],
+    ["en una cita", "> ```\n> a\n> ```\n"],
+  ])("un bloque de código %s vuelve igual", (_caso, md) => {
+    expect(idaYVuelta(md)).toBe(md);
+    // Y otra vez: no se va cambiando con cada guardado.
+    expect(idaYVuelta(idaYVuelta(md))).toBe(md);
+  });
+
+  it("un bloque de código dentro de una lista conserva su código", () => {
+    const doc = markdownToDoc("- uno\n\n  ```sh\n  a\n\n    b\n  ```\n\n- dos\n");
+    expect(JSON.stringify(doc)).toContain(JSON.stringify("a\n\n  b"));
+    expect(markdownToDoc(docToMarkdown(doc))).toEqual(doc);
+  });
+
+  it.each([
+    ["un párrafo detrás de una sublista", "- a\n  1. uno\n  2. dos\n\n  Otro párrafo\n- b\n"],
+    ["varios párrafos en una numerada", "1. uno\n\n   dos\n\n   tres\n2. b\n"],
+    ["código en una numerada, sin ganar espacios", "10. uno\n    ```sh\n    a\n      b\n    ```\n\n    fin\n11. dos\n"],
+    ["código que parece una lista", "1. a\n   ```\n   1. x\n   2. y\n   ```\n2. b\n"],
+    ["el formato en una numerada", "1. **a** y `b`\n   - *c*\n2. [d](https://x.test)\n"],
+    ["el formato detrás de un código o de una sublista", "- a\n  ```\n  x\n  ```\n\n  **b** y `c`\n- d\n  - e\n\n  *f*\n"],
+    ["las listas con letras", "a. uno\nb. dos\n"],
+  ])("listas: %s", (_caso, md) => {
+    expect(idaYVuelta(md)).toBe(md);
+  });
+
+  it("listas: una casilla en una numerada no se pierde", () => {
+    const doc = markdownToDoc("1. [ ] a\n2. [x] **b**\n");
+    expect(JSON.stringify(doc)).toContain("[ ] ");
+    expect(JSON.stringify(doc)).toContain("[x] ");
+    expect(markdownToDoc(docToMarkdown(doc))).toEqual(doc);
+  });
+
   it("tidyMarkdown: un salto de línea al final, o nada", () => {
     expect(tidyMarkdown("\n\nA\n\n\n\nB\n\n")).toBe("A\n\nB\n");
     expect(tidyMarkdown("&nbsp;\n\n")).toBe("");

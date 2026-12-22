@@ -14,7 +14,7 @@ import { buildMmMediaNode } from "./lib/mmMedia";
 import { useZoomDeHoja } from "./lib/zoom";
 import { BlockHandle } from "./ui/BlockHandle";
 import { FloatingToolbar } from "./ui/FloatingToolbar";
-import { InsertBlockMenu, SlashMenu } from "./ui/SlashMenu";
+import { SlashMenu } from "./ui/SlashMenu";
 
 /** Lo que el anfitrión puede pedirle al editor (guardar, volver al texto). */
 export interface BlockEditorHandle {
@@ -248,16 +248,16 @@ function Editor({
       <StudioBlockEditorSurface
         ref={containerRef}
         variant={surface}
-        className={className}
+        // En una hoja estrecha, el mismo hueco a la izquierda que la columna: caben el asa y el «+».
+        className={[
+          "max-sm:[&_[data-slot=studio-block-editor-sheet]>div]:pl-12",
+          className,
+        ].filter(Boolean).join(" ")}
         header={
-          header || editing ? (
+          // En columna, siempre con cabecera al editar: así el que se desplaza es el contenedor.
+          header || pasteNotice || (editing && surface === "column") ? (
             <>
               {header}
-              {editing ? (
-                <div className="mt-3">
-                  <InsertBlockMenu editor={editing} host={host} />
-                </div>
-              ) : null}
               {pasteNotice ? (
                 <p role="status" className="mt-2 text-xs text-muted-foreground">
                   {pasteNotice}

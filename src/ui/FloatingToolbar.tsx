@@ -64,7 +64,8 @@ export function FloatingToolbar({
     editor,
     selector: ({ editor: e }) => {
       const empty = e.state.selection.empty;
-      return { empty, active: empty ? [] : MARKS.map((def) => e.isActive(def.mark)) };
+      // Dentro de un bloque de código no hay formato que poner.
+      return { empty, inCode: e.isActive("codeBlock"), active: empty ? [] : MARKS.map((def) => e.isActive(def.mark)) };
     },
   });
   const [position, setPosition] = React.useState<{ left: number; top: number } | null>(null);
@@ -118,6 +119,7 @@ export function FloatingToolbar({
   return (
     <>
       {position &&
+        !state.inCode &&
         !link.open &&
         createPortal(
           <StudioEditorFloatingToolbar visible position={position}>

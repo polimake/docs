@@ -7,8 +7,8 @@ Lo que es del editor se cambia aquí y se empuja **antes** que la app que lo
 consume, y luego se sube el puntero del submódulo.
 
 Bloques: texto, encabezados 1–3, listas (viñetas, numerada, tareas),
-desplegable, nota destacada, cita, divisor, tabla y bloques de Media (foto o
-vídeo de la biblioteca). Menú «/», «Insertar bloque», barra flotante de
+desplegable, nota destacada, cita, bloque de código, divisor, tabla y bloques de Media (foto o
+vídeo de la biblioteca). Menú «/», botón «+» junto a cada bloque, barra flotante de
 formato con enlace, asa para arrastrar o mover bloques. Sin colaboración en
 vivo (se quitó en studio#492).
 
@@ -90,3 +90,21 @@ Dentro de la app que lo consume (necesita `@polimake/ui` resuelto):
 npx tsc --noEmit -p packages/docs
 cd packages/docs && npx vitest run
 ```
+
+## Plugin del escritorio (`plugin/`)
+
+El mismo editor como plugin del núcleo de `polimake/desktop` (contrato 1,
+borrador: su decisión 0022). Es un adaptador: `src/` no sabe que existe.
+
+```sh
+cd plugin && pnpm install --ignore-workspace   # sus herramientas, aparte de las de @pm/docs
+npm run build:plugin                           # desde la raíz → dist-plugin/
+cd plugin && pnpm run test                     # mensajes y guardado, con el núcleo falso
+pnpm run check-types
+pnpm run test:navegador                        # dist-plugin/ en Chrome, en un marco aislado
+pnpm run ver                                   # para probarlo a mano: http://127.0.0.1:5197
+```
+
+Necesita `@polimake/ui` compilado (`packages/ui/dist` de la brand). Si no está
+donde lo tienen Studio o el escritorio, se dice con `POLIMAKE_UI=<…/packages/ui>`,
+en el entorno o en `plugin/.env.local`.
