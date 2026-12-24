@@ -111,9 +111,11 @@ function Documento({ sesion, idioma }: { sesion: Sesion; idioma: Idioma }) {
           <Button size="sm" variant="outline" title={t.recargarDetalle} onClick={() => void sesion.recargar()}>
             {t.recargar}
           </Button>
-          <Button size="sm" title={t.quedarseDetalle} onClick={() => void sesion.quedarseConLoSuyo()}>
-            {t.quedarse}
-          </Button>
+          {soloLectura ? null : (
+            <Button size="sm" title={t.quedarseDetalle} onClick={() => void sesion.quedarseConLoSuyo()}>
+              {t.quedarse}
+            </Button>
+          )}
         </Aviso>
       ) : null}
       <div className="relative min-h-0 flex-1">

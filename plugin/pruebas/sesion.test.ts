@@ -278,9 +278,16 @@ describe("borrador", () => {
     m.falso.soloLectura = "permiso";
     await m.abrir("a");
     expect(m.sesion.vista).toMatchObject({ recuperado: true, soloLectura: "fichero" });
+    // Hasta entonces no está guardado: ni cerrar ni un cambio de fuera se lo llevan.
+    await expect(m.falso.cerrar()).rejects.toMatchObject({ codigo: "sin_guardar" });
+    m.falso.cambiarFuera("a", "De fuera\n");
+    await vi.waitFor(() => expect(m.sesion.vista.guardado).toBe("conflicto"));
+    expect(m.sesion.vista.cuerpo).toContain("* dos y medio");
+    await expect(m.falso.cerrar()).rejects.toMatchObject({ codigo: "conflicto" });
+    expect(m.falso.borradores.size).toBe(1);
     await m.sesion.guardarComo();
     expect(m.falso.texto("ref-copia")).toBe(EDITADO);
-    expect(m.falso.texto("a")).toBe(RARO);
+    expect(m.falso.texto("a")).toBe("De fuera\n");
     expect(m.sesion.vista.soloLectura).toBe(null);
   });
 

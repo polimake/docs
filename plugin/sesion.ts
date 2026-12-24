@@ -212,7 +212,8 @@ export class Sesion {
   }
 
   private hayCambios(doc: Abierto): boolean {
-    if (!doc.leer) return false;
+    // Si no se puede editar, lo único sin guardar es lo recuperado.
+    if (!doc.leer) return doc.recuperado;
     try {
       return doc.leer() !== doc.guardado;
     } catch {
@@ -230,7 +231,7 @@ export class Sesion {
   private async guardar(aunqueNoCambie: boolean): Promise<boolean> {
     clearTimeout(this.reloj);
     const doc = this.doc;
-    if (!doc?.leer) return true;
+    if (!doc?.leer) return !doc || !this.hayCambios(doc);
     try {
       // Otra vuelta si se siguió escribiendo mientras se guardaba.
       while (aunqueNoCambie || this.hayCambios(doc)) {
