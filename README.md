@@ -102,7 +102,7 @@ El mismo editor como plugin del núcleo de `polimake/desktop` (contrato 1,
 borrador: su decisión 0022). Es un adaptador: `src/` no sabe que existe.
 
 ```sh
-pnpm install --lockfile=false                  # en la raíz: también trae react y lucide-react
+pnpm install --frozen-lockfile                 # en la raíz: también trae react y lucide-react
 (cd plugin && pnpm install --ignore-workspace) # sus herramientas, aparte de las de @pm/docs
 npm run build:plugin                           # desde la raíz → dist-plugin/
 cd plugin && pnpm run test                     # mensajes y guardado, con el núcleo falso
@@ -110,6 +110,9 @@ pnpm run check-types
 pnpm run test:navegador                        # dist-plugin/ en Chrome, en un marco aislado
 pnpm run ver                                   # para probarlo a mano: http://127.0.0.1:5197
 ```
+
+Las versiones las fija el `pnpm-lock.yaml` de cada carpeta. Al cambiar una dependencia,
+`pnpm install` sin `--frozen-lockfile` lo pone al día, y se sube con el cambio.
 
 Necesita `@polimake/ui` compilado (`packages/ui/dist` de la brand). Si no está
 donde lo tienen Studio o el escritorio, se dice con `POLIMAKE_UI=<…/packages/ui>`,
