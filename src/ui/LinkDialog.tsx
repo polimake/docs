@@ -32,10 +32,18 @@ interface EditorLinkDialogProps {
   onReturnFocus?: () => void;
 }
 
+/** Al abrirse, el cursor en la caja: el diálogo de brand se lo queda él, y lo tecleado se perdía. */
+const focusInput = (dialog: HTMLElement | null) => {
+  const input = dialog?.querySelector("input");
+  input?.focus();
+  input?.select();
+};
+
 export function EditorLinkDialog({ draft, onSubmit, disabled, onReturnFocus }: EditorLinkDialogProps) {
   const { t } = useTextos();
   return (
     <StudioEditorLinkDialog
+      ref={focusInput}
       open={draft.open && !disabled}
       onOpenChange={draft.setOpen}
       value={draft.value}

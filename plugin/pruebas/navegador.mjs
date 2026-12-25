@@ -1,5 +1,5 @@
 /**
- * `dist-plugin/` de verdad, en Chrome: un marco con `sandbox="allow-scripts"`, un
+ * `dist-plugin/` de verdad, en Chrome: un marco con el `sandbox` de la app, un
  * núcleo falso fuera y los ficheros servidos SIN permiso de CORS, el caso peor.
  * Falla si hay algo en la consola o si se pide algo que no sea de aquí.
  *
@@ -42,7 +42,7 @@ const anfitrion = () => `<!doctype html><meta charset="utf-8"><title>Núcleo fal
 import { crearNucleoFalso } from "/nucleo-falso.mjs";
 const q = new URLSearchParams(location.search);
 const marco = document.createElement("iframe");
-marco.sandbox = "allow-scripts";
+marco.sandbox = "allow-scripts allow-same-origin allow-forms";
 marco.src = "http://127.0.0.1:${puertoDelPlugin}/${manifiesto.entrada}";
 addEventListener("message", (e) => {
   if (e.source !== marco.contentWindow || e.data?.polimake !== "listo") return;
@@ -119,7 +119,7 @@ else {
       await hoja.getByRole("heading", { name: "Documento de prueba" }).waitFor();
       await pagina.evaluate(() => abierto);
       const dentro = pagina.frames()[1];
-      assert.equal(await dentro.evaluate(() => origin), "null");
+      assert.notEqual(await dentro.evaluate(() => origin), await pagina.evaluate(() => origin));
       const letras = () => [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family.replaceAll('"', ""));
       await dentro.waitForFunction(() => [...document.fonts].filter((f) => f.status === "loaded").length >= 2);
       assert.deepEqual([...new Set(await dentro.evaluate(letras))].sort(), ["Funnel Sans", "Newsreader"]);
@@ -390,6 +390,23 @@ else {
       await hoja.getByText("escribe").click({ modifiers: ["Control"] });
       await marco.getByText("No se pudo abrir ese enlace").waitFor();
       assert.deepEqual(await pedidos(), ["https://x.test/a", "mailto:a@x.test"]);
+    }),
+    probar("poner un enlace: se escribe sin pinchar en la caja, y luego enseña el que hay", "", async ({ pagina, marco, hoja, texto }) => {
+      await hoja.getByText("Escribe aquí").dblclick({ position: { x: 5, y: 10 } });
+      await marco.getByRole("button", { name: "Enlace" }).click();
+      await pagina.keyboard.type("ejemplo.com");
+      await pagina.keyboard.press("Enter");
+      await hoja.getByRole("link", { name: "Escribe", exact: true }).waitFor();
+      await marco.getByRole("button", { name: "Enlace" }).click();
+      assert.equal(await marco.getByRole("dialog").getByRole("textbox").inputValue(), "https://ejemplo.com");
+      await pagina.keyboard.type("otro.com");
+      await pagina.keyboard.press("Enter");
+      await marco.getByRole("dialog").waitFor({ state: "detached" });
+      // De vuelta en el texto.
+      await pagina.keyboard.press("End");
+      await pagina.keyboard.type("!");
+      await pagina.evaluate(() => nucleo.cerrar());
+      assert.match(await texto(), /\[Escribe\]\(https:\/\/otro\.com\) aquí.*!/);
     }),
     probar("tablas: añadir, alinear y quitar filas y columnas", "", async ({ pagina, marco, hoja, texto, foto }) => {
       const boton = (name) => marco.getByRole("button", { name, exact: true });

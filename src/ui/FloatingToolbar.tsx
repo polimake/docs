@@ -96,7 +96,7 @@ export function FloatingToolbar({
   const openLink = () => {
     const { from, to } = editor.state.selection;
     linkSelection.current = { from, to };
-    link.begin();
+    link.begin(editor.getAttributes("link").href);
   };
   const applyLink = () => {
     const href = linkHrefOf(link.value);
