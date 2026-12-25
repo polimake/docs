@@ -1,7 +1,8 @@
 /** Los textos del plugin. Los del editor los trae el paquete, en el mismo idioma. */
 const es = {
   abriendo: "Abriendo…",
-  errorAlAbrir: "No se pudo abrir el documento.",
+  noSeAbre: "No se pudo abrir el documento.",
+  pesaDemasiado: "Este documento pesa demasiado para abrirlo aquí. No se ha tocado.",
   sinDocumento: "Esta versión de Polimake no puede abrir documentos con este editor.",
   sinSaludo: "El editor de documentos no pudo conectar con Polimake.",
   guardado: "Guardado",
@@ -35,7 +36,8 @@ const es = {
 
 const en: typeof es = {
   abriendo: "Opening…",
-  errorAlAbrir: "The document could not be opened.",
+  noSeAbre: "The document could not be opened.",
+  pesaDemasiado: "This document is too large to open here. It has not been touched.",
   sinDocumento: "This version of Polimake cannot open documents with this editor.",
   sinSaludo: "The document editor could not connect to Polimake.",
   guardado: "Saved",

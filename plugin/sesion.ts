@@ -21,8 +21,7 @@ export interface Vista {
   cuerpo: string | null;
   soloLectura: null | "fichero" | "codificacion" | "no_se_conserva";
   guardado: EstadoDelGuardado;
-  /** No se pudo leer. */
-  errorAlAbrir: boolean;
+  errorAlAbrir: null | "noSeAbre" | "pesaDemasiado";
   /** Se ha abierto con un borrador que no se llegó a guardar. */
   recuperado: boolean;
   /** Por qué no se pudo guardar, si `guardado` es «error». */
@@ -58,13 +57,13 @@ interface Abierto {
   sucio: boolean;
 }
 
-/** `soloLectura`: «fichero» o «permiso», si no se puede escribir. */
+/** `soloLectura`: «fichero» o «permiso», si no se puede escribir; «tamano», si no cabría al guardarlo (95 MB). */
 type Leido = { bytes: ArrayBuffer; revision: unknown; soloLectura?: unknown; borrador?: { bytes: ArrayBuffer; revision: unknown } };
 
 const iguales = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);
 
 export class Sesion {
-  vista: Vista = { clave: 0, nombre: "", cuerpo: null, soloLectura: null, guardado: "guardado", errorAlAbrir: false, recuperado: false, motivo: null, copiaFallida: false };
+  vista: Vista = { clave: 0, nombre: "", cuerpo: null, soloLectura: null, guardado: "guardado", errorAlAbrir: null, recuperado: false, motivo: null, copiaFallida: false };
   private doc: Abierto | null = null;
   private oyentes = new Set<() => void>();
   private reloj: ReturnType<typeof setTimeout> | undefined;
@@ -89,14 +88,20 @@ export class Sesion {
   async abrir({ ref, nombre }: { ref: unknown; nombre: string }): Promise<void> {
     if (!(await this.guardarYa())) throw this.porQueNoSeGuardo();
     const apertura = ++this.apertura;
+    let errorAlAbrir: Vista["errorAlAbrir"] = "noSeAbre";
     try {
       const leido = await this.nucleo.pedir<Leido>("documento.leer", { ref });
       if (apertura !== this.apertura) throw new ErrorDelNucleo("cancelado", "Se ha abierto otro documento");
+      // Con tanto texto el editor se queda parado sin llegar a enseñarlo.
+      if (leido.soloLectura === "tamano") {
+        errorAlAbrir = "pesaDemasiado";
+        throw new ErrorDelNucleo("entrada", "El documento pesa demasiado para abrirlo aquí");
+      }
       // Mientras se leía se pudo seguir escribiendo en el de antes.
       if (!(await this.guardarYa())) throw this.porQueNoSeGuardo();
       this.poner(ref, nombre, leido, true);
     } catch (e) {
-      if (!this.doc && apertura === this.apertura) this.pintar({ nombre, errorAlAbrir: true });
+      if (!this.doc && apertura === this.apertura) this.pintar({ nombre, errorAlAbrir });
       throw e;
     }
   }
@@ -133,7 +138,7 @@ export class Sesion {
       revision: conflicto ? borrador!.revision : revision, revisionDeFuera: conflicto ? revision : undefined,
       bom, crlf, propiedades, cuerpo: resto, alAbrir: null, guardado: null, leer: null, sucio: false,
     };
-    this.pintar({ clave: this.vista.clave + 1, nombre, cuerpo: resto, soloLectura, guardado: conflicto ? "conflicto" : "guardado", errorAlAbrir: false, recuperado, copiaFallida: false });
+    this.pintar({ clave: this.vista.clave + 1, nombre, cuerpo: resto, soloLectura, guardado: conflicto ? "conflicto" : "guardado", errorAlAbrir: null, recuperado, copiaFallida: false });
     if (!recuperado) this.descartarBorrador(this.doc);
   }
 

@@ -62,7 +62,7 @@ function Documento({ sesion, idioma }: { sesion: Sesion; idioma: Idioma }) {
   }, []);
   const inicial = React.useMemo(() => (cuerpo === null ? null : markdownToDoc(cuerpo)), [clave, cuerpo]);
 
-  if (!inicial) return <Mensaje>{vista.errorAlAbrir ? t.errorAlAbrir : t.abriendo}</Mensaje>;
+  if (!inicial) return <Mensaje>{vista.errorAlAbrir ? t[vista.errorAlAbrir] : t.abriendo}</Mensaje>;
   const copia = (
     <Button size="sm" variant="outline" title={t.copiaDetalle} onClick={() => void sesion.guardarComo()}>
       {t.copia}

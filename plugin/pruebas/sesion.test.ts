@@ -153,7 +153,15 @@ describe("abrir y guardar", () => {
   it("lo que no existe da error", async () => {
     const m = montar();
     await expect(m.falso.abrir("nada")).rejects.toThrow();
-    expect(m.sesion.vista.errorAlAbrir).toBe(true);
+    expect(m.sesion.vista.errorAlAbrir).toBe("noSeAbre");
+  });
+
+  it("uno de más de 95 MB no se intenta abrir, y se dice que es por lo que pesa", async () => {
+    const m = montar();
+    m.falso.poner("a", "enorme\n");
+    m.falso.soloLectura = "tamano";
+    await expect(m.falso.abrir("a")).rejects.toMatchObject({ codigo: "entrada" });
+    expect(m.sesion.vista).toMatchObject({ cuerpo: null, errorAlAbrir: "pesaDemasiado" });
   });
 });
 
