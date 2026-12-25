@@ -19,7 +19,7 @@ export interface Vista {
   nombre: string;
   /** El Markdown con el que abre el editor (`null`: aún no hay documento). */
   cuerpo: string | null;
-  soloLectura: null | "fichero" | "codificacion" | "no_se_conserva";
+  soloLectura: null | "fichero" | "permiso" | "codificacion" | "no_se_conserva";
   guardado: EstadoDelGuardado;
   errorAlAbrir: null | "noSeAbre" | "pesaDemasiado" | "noEsTexto";
   /** Se ha abierto con un borrador que no se llegó a guardar. */
@@ -120,7 +120,7 @@ export class Sesion {
     const recuperado = !iguales(delBorrador, copia);
     const origen = recuperado ? delBorrador : copia;
     let texto: string;
-    let soloLectura: Vista["soloLectura"] = motivo ? "fichero" : null;
+    let soloLectura: Vista["soloLectura"] = motivo ? (motivo === "permiso" ? motivo : "fichero") : null;
     try {
       texto = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(origen);
     } catch {

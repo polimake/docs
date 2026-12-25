@@ -33,6 +33,7 @@ const es = {
   sinAbrir: "No se pudo abrir ese enlace. Solo se abren los que empiezan por https.",
   soloLectura: "Solo para leer",
   fichero: "Solo para leer: el fichero no se puede modificar.",
+  permiso: "Solo para leer: no tienes permiso para modificarlo.",
   codificacion: "Solo para leer: no está guardado en UTF-8.",
   no_se_conserva: "Solo para leer: tiene partes que el editor no entiende y se perderían al guardar.",
 };
@@ -71,6 +72,7 @@ const en: typeof es = {
   sinAbrir: "That link could not be opened. Only the ones starting with https can be.",
   soloLectura: "Read only",
   fichero: "Read only: the file cannot be modified.",
+  permiso: "Read only: you do not have permission to modify it.",
   codificacion: "Read only: it is not saved as UTF-8.",
   no_se_conserva: "Read only: it has parts the editor does not understand, and saving would lose them.",
 };

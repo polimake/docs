@@ -102,12 +102,12 @@ describe("abrir y guardar", () => {
     expect(m.falso.pidio("documento.guardar")).toHaveLength(0);
   });
 
-  it("si el núcleo dice que no se puede escribir, se abre en lectura", async () => {
+  it.each([["fichero", "fichero"], ["permiso", "permiso"], ["otro motivo", "fichero"]])("si el núcleo dice que no se puede escribir (%s), se abre en lectura", async (motivo, soloLectura) => {
     const m = montar();
     m.falso.poner("a", "Hola\n");
-    m.falso.soloLectura = "permiso";
+    m.falso.soloLectura = motivo;
     await m.abrir("a");
-    expect(m.sesion.vista.soloLectura).toBe("fichero");
+    expect(m.sesion.vista.soloLectura).toBe(soloLectura);
   });
 
   it("si guarda y lo siguiente falla, el núcleo sabe que sigue sucio", async () => {
@@ -340,7 +340,7 @@ describe("borrador", () => {
     const m = trasElCuelgue(await conBorrador());
     m.falso.soloLectura = "permiso";
     await m.abrir("a");
-    expect(m.sesion.vista).toMatchObject({ recuperado: true, soloLectura: "fichero" });
+    expect(m.sesion.vista).toMatchObject({ recuperado: true, soloLectura: "permiso" });
     // Hasta entonces no está guardado: ni cerrar ni un cambio de fuera se lo llevan.
     await expect(m.falso.cerrar()).rejects.toMatchObject({ codigo: "sin_guardar" });
     m.falso.cambiarFuera("a", "De fuera\n");

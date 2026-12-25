@@ -84,7 +84,7 @@ function Documento({ sesion, preferencias }: { sesion: Sesion; preferencias: Pre
         </Aviso>
       ) : null}
       {soloLectura ? (
-        <Aviso texto={t[soloLectura]}>{soloLectura === "fichero" ? copia : null}</Aviso>
+        <Aviso texto={t[soloLectura]}>{soloLectura === "fichero" || soloLectura === "permiso" ? copia : null}</Aviso>
       ) : null}
       {vista.copiaFallida ? (
         <Aviso role="alert" texto={t.copiaFallida} />
