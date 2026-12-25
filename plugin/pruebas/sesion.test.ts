@@ -200,6 +200,40 @@ describe("cambios desde fuera", () => {
     expect(m.falso.texto("a")).toBe("Dos\n");
   }, 8000);
 
+  it("si quedarse con lo suyo no se puede guardar, sigue sin guardar hasta que se pueda", async () => {
+    const m = montar();
+    m.falso.poner("a", "Uno\n");
+    await m.abrir("a");
+    m.falso.cambiarFuera("a", new Uint8Array(5));
+    await vi.waitFor(() => expect(m.sesion.vista.otraRota).toBe(true));
+    m.falso.falloAlGuardar = "disco_lleno";
+    await m.sesion.quedarseConLoSuyo();
+    for (const otraVez of [() => m.sesion.guardarYa(), () => m.falso.cerrar().catch(() => {})]) {
+      await otraVez();
+      expect(m.sesion.vista.guardado).toBe("error");
+      expect(m.falso.borradores.has("a")).toBe(true);
+    }
+    // Lo elegido no se cambia solo por otra versión de fuera.
+    m.falso.cambiarFuera("a", "Dos\n");
+    await vi.waitFor(() => expect(m.sesion.vista).toMatchObject({ guardado: "conflicto", cuerpo: "Uno\n" }));
+    m.falso.falloAlGuardar = null;
+    await m.sesion.quedarseConLoSuyo();
+    expect(m.sesion.vista.guardado).toBe("guardado");
+    expect(m.falso.texto("a")).toBe("Uno\n");
+  });
+
+  it("dañado fuera y luego sin poder leerse, tampoco se da por guardado", async () => {
+    const m = montar();
+    m.falso.poner("a", "Uno\n");
+    await m.abrir("a");
+    m.falso.cambiarFuera("a", new Uint8Array(5));
+    await vi.waitFor(() => expect(m.sesion.vista.otraRota).toBe(true));
+    m.falso.ficheros.delete("a");
+    m.falso.avisar("alCambiarFuera", { ref: "a", revision: "otra" });
+    await vi.waitFor(() => expect(m.sesion.vista.guardado).toBe("error"));
+    await expect(m.falso.cerrar()).rejects.toMatchObject({ codigo: "sin_guardar" });
+  });
+
   it("en conflicto no se pisa nada, ni al cerrar", async () => {
     const m = await conConflicto();
     await expect(m.falso.cerrar()).rejects.toMatchObject({ codigo: "conflicto" });

@@ -57,6 +57,8 @@ interface Abierto {
   /** El Markdown de ahora; lanza si el editor no sabe pasarlo. */
   leer: (() => string) | null;
   sucio: boolean;
+  /** Fuera lo han dañado, y lo que se ve ya no está en el fichero: hay que guardarlo aunque no se haya tocado. */
+  roto: boolean;
 }
 
 /** `soloLectura`: «fichero» o «permiso», si no se puede escribir; «tamano», si no cabría al guardarlo (95 MB). */
@@ -142,7 +144,7 @@ export class Sesion {
     this.doc = {
       ref, nombre, bytes: copia, origen, recuperado, hayBorrador: !!borrador, borrador: null,
       revision: conflicto ? borrador!.revision : revision, revisionDeFuera: conflicto ? revision : undefined,
-      bom, crlf, propiedades, cuerpo: resto, alAbrir: null, guardado: null, leer: null, sucio: false,
+      bom, crlf, propiedades, cuerpo: resto, alAbrir: null, guardado: null, leer: null, sucio: false, roto: false,
     };
     this.pintar({ clave: this.vista.clave + 1, nombre, cuerpo: resto, soloLectura, guardado: conflicto ? "conflicto" : "guardado", errorAlAbrir: null, recuperado, copiaFallida: false });
     if (!recuperado) this.descartarBorrador(this.doc);
@@ -225,7 +227,7 @@ export class Sesion {
   }
 
   private hayCambios(doc: Abierto): boolean {
-    return this.vista.otraRota || this.seHaTocado(doc);
+    return doc.roto || this.seHaTocado(doc);
   }
 
   private seHaTocado(doc: Abierto): boolean {
@@ -241,17 +243,17 @@ export class Sesion {
   /** Guarda lo que quede. `false`: hay cambios que no se han podido guardar. */
   async guardarYa(): Promise<boolean> {
     while (this.guardando) await this.guardando;
-    this.guardando = this.guardar(false).finally(() => (this.guardando = null));
+    this.guardando = this.guardar().finally(() => (this.guardando = null));
     return this.guardando;
   }
 
-  private async guardar(aunqueNoCambie: boolean): Promise<boolean> {
+  private async guardar(): Promise<boolean> {
     clearTimeout(this.reloj);
     const doc = this.doc;
     if (!doc?.leer) return !doc || !this.hayCambios(doc);
     try {
       // Otra vuelta si se siguió escribiendo mientras se guardaba.
-      while (aunqueNoCambie || this.hayCambios(doc)) {
+      while (this.hayCambios(doc)) {
         if (this.vista.guardado === "conflicto") return false;
         const markdown = doc.leer();
         this.pintar({ guardado: "guardando" });
@@ -268,7 +270,7 @@ export class Sesion {
         doc.guardado = markdown;
         doc.bytes = new Uint8Array(this.aBytes(doc, markdown));
         doc.hayBorrador = false;
-        aunqueNoCambie = false;
+        doc.roto = false;
         // Al guardar, el núcleo lo da por limpio: si se siguió escribiendo, se le vuelve a decir.
         if (this.hayCambios(doc)) {
           doc.sucio = false;
@@ -323,7 +325,7 @@ export class Sesion {
         this.poner(nuevo.ref, nuevo.nombre, { bytes: contenido.slice().buffer, revision: nuevo.revision });
         return true;
       }
-      Object.assign(doc, nuevo, { revisionDeFuera: undefined, bytes: contenido, guardado: markdown, hayBorrador: false, borrador: null });
+      Object.assign(doc, nuevo, { revisionDeFuera: undefined, bytes: contenido, guardado: markdown, hayBorrador: false, borrador: null, roto: false });
       this.pintar({ nombre: nuevo.nombre, guardado: "guardado" });
       if (this.hayCambios(doc)) this.cambio();
       return true;
@@ -367,7 +369,7 @@ export class Sesion {
     if (!sigue()) return;
     // Mientras se leía se pudo empezar a escribir.
     if (this.seHaTocado(doc)) return this.enConflicto(doc, leido.revision);
-    if (!this.vista.otraRota && iguales(doc.bytes, new Uint8Array(leido.bytes))) doc.revision = leido.revision;
+    if (!doc.roto && iguales(doc.bytes, new Uint8Array(leido.bytes))) doc.revision = leido.revision;
     else this.cargarLoDeFuera(doc, leido);
   }
 
@@ -376,6 +378,7 @@ export class Sesion {
       this.poner(doc.ref, doc.nombre, leido);
     } catch {
       // Se queda lo que se ve, que ya no está en el fichero, y no se escribe encima sin preguntar.
+      doc.roto = true;
       this.enConflicto(doc, leido.revision, true);
       this.cambio();
     }
@@ -414,8 +417,10 @@ export class Sesion {
       } catch {
         return false;
       }
+      // Si no se consigue guardar, sigue siendo lo propio y no lo del fichero.
+      doc.guardado = null;
       this.pintar({ guardado: "sin_guardar" });
-      return this.guardar(true);
+      return this.guardar();
     })().finally(() => (this.guardando = null));
     await this.guardando;
   }
