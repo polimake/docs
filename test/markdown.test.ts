@@ -133,6 +133,14 @@ describe("Markdown de ida y vuelta", () => {
     }
   );
 
+  it("uno largo se lee en un momento", () => {
+    const part = "## Parte\n\nUn párrafo con **negrita**.\n\n- uno\n- dos\n\n- [ ] tarea\n\n| a |\n| - |\n| 1 |\n\n";
+    const from = performance.now();
+    // 400 KB. Repasando en cada bloque todo lo que quedaba, eran decenas de segundos.
+    markdownToDoc(part.repeat(4_500));
+    expect(performance.now() - from).toBeLessThan(5_000);
+  }, 60_000);
+
   it("solo se escapa lo que hace falta", () => {
     const md = "Sr. Pepe, 1.5 kg de -x- y #hola\naño\n2024. Fin\n\n| 1. a | - b |\n| ---- | --- |\n| # c  | 2)  |\n";
     expect(idaYVuelta(md)).toBe(md);

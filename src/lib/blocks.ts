@@ -3,6 +3,7 @@ import { Extension, Node, mergeAttributes, type Editor, type MarkdownTokenizer, 
 import { ReactNodeViewRenderer, type ReactNodeViewProps } from "@tiptap/react";
 import { TextSelection } from "@tiptap/pm/state";
 import { CalloutView, ToggleView } from "../ui/blockViews";
+import { startOf } from "./markdown";
 
 /**
  * Los dos bloques propios de Docs que Tiptap no trae: la nota destacada y el
@@ -51,7 +52,7 @@ const tokenizer = (
 ): MarkdownTokenizer => ({
   name,
   level: "block",
-  start: (src) => (src.startsWith(opening) ? 0 : src.indexOf(`\n${opening}`) + 1 || -1),
+  start: startOf(opening),
   tokenize: (src, _tokens, lexer) => {
     const found = read(src);
     return found && { type: name, raw: found.raw, title: lexer.inlineTokens(found.title ?? ""), tokens: lexer.blockTokens(found.inside) };

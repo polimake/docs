@@ -1,3 +1,13 @@
+/**
+ * Para el `start` de un bloque propio: dónde empieza una línea por `opening`, o -1. Solo se
+ * mira hasta la línea en blanco, que es donde acaba el párrafo: hasta el final, un documento
+ * largo tardaba minutos en abrirse.
+ */
+export const startOf = (opening: string) => (src: string) => {
+  const end = src.indexOf("\n\n");
+  return `\n${end < 0 ? src : src.slice(0, end)}`.indexOf(`\n${opening}`);
+};
+
 /** Una valla de código (``` o ~~~), también dentro de una cita o de una lista. */
 const FENCE = /^(?:[ \t>]|[-*+][ \t]|\d{1,9}[.)][ \t])*(`{3,}|~{3,})(.*)$/;
 

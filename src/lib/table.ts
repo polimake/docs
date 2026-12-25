@@ -4,6 +4,8 @@ import { TextSelection, type Transaction } from "@tiptap/pm/state";
 import { TableMap, cellAround } from "@tiptap/pm/tables";
 import type { Node as PMNode } from "@tiptap/pm/model";
 
+const fromTiptap = Table.config.markdownTokenizer!;
+
 const isEmptyCell = (cell: JSONContent) => (cell.content ?? []).every((block) => !block.content?.length);
 
 /**
@@ -11,6 +13,11 @@ const isEmptyCell = (cell: JSONContent) => (cell.content ?? []).every((block) =>
  * y así una tabla sin cabecera no gana una fila en blanco cada vez que se abre.
  */
 export const StudioTable = Table.extend({
+  markdownTokenizer: {
+    ...fromTiptap,
+    // Mira solo las dos primeras líneas, pero partía en líneas todo lo que queda de documento.
+    start: (src) => (fromTiptap.start as (src: string) => number)(src.split("\n", 2).join("\n")),
+  },
   parseMarkdown(token, helpers) {
     const table = this.parent?.(token, helpers) as JSONContent;
     const [header, ...rows] = table.content ?? [];

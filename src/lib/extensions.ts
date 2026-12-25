@@ -4,7 +4,7 @@ import { StarterKit } from "@tiptap/starter-kit";
 import { Heading } from "@tiptap/extension-heading";
 import { HorizontalRule } from "@tiptap/extension-horizontal-rule";
 import { Highlight } from "@tiptap/extension-highlight";
-import { TaskItem, TaskList } from "@tiptap/extension-list";
+import { TaskItem } from "@tiptap/extension-list";
 import { TableKit, TableView } from "@tiptap/extension-table";
 import { Placeholder } from "@tiptap/extensions";
 import { Markdown } from "@tiptap/markdown";
@@ -14,7 +14,7 @@ import { DividerView } from "../ui/blockViews";
 import { Callout, ExitBlock, Toggle } from "./blocks";
 import { StudioCodeBlock } from "./codeBlock";
 import { escapeLineStarts } from "./markdown";
-import { StudioListItem, StudioOrderedList } from "./lists";
+import { StudioListItem, StudioOrderedList, StudioTaskList } from "./lists";
 import { MmMedia } from "./mmMedia";
 import { SlashCommand } from "./slash";
 import { HtmlComment } from "./comment";
@@ -156,7 +156,7 @@ export function buildBlockEditorExtensions({
     StudioOrderedList.configure({ HTMLAttributes: attrs("orderedList") }),
     StudioDivider,
     Highlight.configure({ HTMLAttributes: attrs("highlight") }),
-    TaskList.configure({ HTMLAttributes: attrs("taskList") }),
+    StudioTaskList.configure({ HTMLAttributes: attrs("taskList") }),
     StudioTaskItem.configure({
       nested: true,
       HTMLAttributes: attrs("taskItem"),

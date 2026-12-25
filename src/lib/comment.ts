@@ -1,4 +1,5 @@
 import { Node, mergeAttributes } from "@tiptap/core";
+import { startOf } from "./markdown";
 
 const COMMENT = /^<!--[\s\S]*?-->[ \t]*(?:\n|$)/;
 
@@ -25,7 +26,7 @@ export const HtmlComment = Node.create({
   markdownTokenizer: {
     name: "htmlComment",
     level: "block",
-    start: (src: string) => (src.startsWith("<!--") ? 0 : src.indexOf("\n<!--") + 1 || -1),
+    start: startOf("<!--"),
     tokenize: (src: string) => {
       const raw = COMMENT.exec(src)?.[0];
       return raw ? { type: "htmlComment", raw, text: raw.trimEnd() } : undefined;

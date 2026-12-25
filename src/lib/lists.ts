@@ -1,7 +1,23 @@
 import type { MarkdownToken } from "@tiptap/core";
-import { ListItem, OrderedList } from "@tiptap/extension-list";
+import { ListItem, OrderedList, TaskList } from "@tiptap/extension-list";
 
 const fromTiptap = OrderedList.config.markdownTokenizer!;
+const tasksFromTiptap = TaskList.config.markdownTokenizer!;
+
+/**
+ * La lista de tareas de Tiptap. Su lector repasa todo lo que le den, y se le daba en cada
+ * bloque lo que queda de documento: uno de 2 MB tardaba dos minutos. Aquí, solo su lista.
+ */
+export const StudioTaskList = TaskList.extend({
+  markdownTokenizer: {
+    ...tasksFromTiptap,
+    tokenize: (src, tokens, lexer) => {
+      if (!/^\s*[-+*]\s+\[[ xX]\]\s/.test(src)) return undefined;
+      const end = src.search(/\n(?!\s|[-+*]\s+\[[ xX]\]\s)/);
+      return tasksFromTiptap.tokenize(end < 0 ? src : src.slice(0, end + 1), tokens, lexer);
+    },
+  },
+});
 
 /**
  * El elemento de lista de Tiptap, con cada texto en su párrafo. En una lista sin
