@@ -245,7 +245,12 @@ export function BlockHandle({
       view.dragging = { slice: selection.content(), move: true };
       setDragging(true);
     };
-    const onDragEnd = () => setDragging(false);
+    // El cursor va con él; si se quedara elegido, lo siguiente que se teclee lo sustituiría.
+    const onDragEnd = () => {
+      setDragging(false);
+      const { state, view } = editor;
+      view.dispatch(state.tr.setSelection(Selection.near(state.doc.resolve(state.selection.from), 1)));
+    };
     handle.addEventListener("dragstart", onDragStart);
     handle.addEventListener("dragend", onDragEnd);
     return () => {

@@ -167,11 +167,15 @@ else {
         return [...raiz.children].map((n) => [n.textContent.includes("Escribe aquí"), Number(getComputedStyle(n).opacity)]);
       });
       await hoja.getByText("Escribe aquí").hover();
-      const asa = await marco.getByRole("button", { name: "Arrastrar o mover bloque" }).boundingBox();
       const titulo = await hoja.getByRole("heading").boundingBox();
-      await pagina.mouse.move(asa.x + asa.width / 2, asa.y + asa.height / 2);
-      await pagina.waitForTimeout(150); // el asa se recoloca en el siguiente fotograma
-      await pagina.mouse.down();
+      const coger = async () => {
+        await pagina.waitForTimeout(350); // el asa sale al cabo de un momento
+        const asa = await marco.getByRole("button", { name: "Arrastrar o mover bloque" }).boundingBox();
+        await pagina.mouse.move(asa.x + asa.width / 2, asa.y + asa.height / 2);
+        await pagina.waitForTimeout(150); // y se recoloca en el siguiente fotograma
+        await pagina.mouse.down();
+      };
+      await coger();
       await pagina.mouse.move(titulo.x + 40, titulo.y + 20, { steps: 10 });
       await pagina.waitForTimeout(100);
       await pagina.mouse.move(titulo.x + 40, titulo.y + 4, { steps: 5 });
@@ -183,9 +187,22 @@ else {
       await pagina.waitForTimeout(350);
       assert.ok((await opacidades()).every(([, o]) => o === 1), "al soltar, todo como antes");
       await hoja.locator("p:first-child", { hasText: "Escribe aquí" }).waitFor();
+      // Queda el cursor en lo movido, no elegido: se sigue escribiendo.
+      assert.equal(await marco.getByRole("button", { name: "Negrita" }).count(), 0);
+      await pagina.keyboard.type("Ya. ");
+      // Una tabla se va entera, sin dejar otra vacía.
+      await hoja.locator("td").first().hover();
+      await coger();
+      await pagina.mouse.move(titulo.x + 40, titulo.y + 20, { steps: 10 });
+      await pagina.mouse.move(titulo.x + 40, titulo.y + 2, { steps: 5 });
+      await pagina.waitForTimeout(100);
+      await pagina.mouse.up();
+      await pagina.waitForTimeout(350);
+      assert.equal(await hoja.locator("table").count(), 1);
       await pagina.evaluate(() => nucleo.cerrar());
       const t = await texto();
-      assert.ok(t.indexOf("Escribe aquí") < t.indexOf("# Documento"));
+      assert.ok(t.includes("Ya. Escribe aquí") && t.indexOf("Escribe aquí") < t.indexOf("# Documento"));
+      assert.ok(t.indexOf("| 1") < t.indexOf("# Documento") && t.split("| 1").length === 2, t);
     }),
     probar("bloques de código: editar uno cambia solo su línea, y se ponen con «/»", "", async ({ pagina, hoja, marco, texto, foto }) => {
       const md = "Antes\n\n```js\nconst a = 1;\n\n\n  b();\n```\n\n* uno\n";

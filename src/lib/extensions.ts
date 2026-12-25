@@ -169,6 +169,8 @@ export function buildBlockEditorExtensions({
     }),
     StudioTable.configure({
       resizable: false,
+      // Elegida, es la tabla entera y no el texto de sus casillas: así se mueve sin dejar otra vacía.
+      allowTableNodeSelection: true,
       HTMLAttributes: attrs("tableGrid"),
       View: StudioTableView,
     }),
