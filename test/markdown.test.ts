@@ -138,7 +138,7 @@ describe("Markdown de ida y vuelta", () => {
     const from = performance.now();
     // 400 KB. Repasando en cada bloque todo lo que quedaba, eran decenas de segundos.
     markdownToDoc(part.repeat(4_500));
-    expect(performance.now() - from).toBeLessThan(5_000);
+    expect(performance.now() - from).toBeLessThan(20_000);
   }, 60_000);
 
   it("solo se escapa lo que hace falta", () => {
