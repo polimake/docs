@@ -337,19 +337,22 @@ else {
     }),
     probar("el asa y el «+» solo se ven cuando hacen falta", "", async ({ pagina, marco, hoja }) => {
       const mas = marco.getByRole("button", { name: "Insertar bloque" });
-      const asa = marco.getByRole("button", { name: "Arrastrar o mover bloque" });
-      const opacidad = (x) => x.evaluate((e) => { let o = 1; for (let n = e; n; n = n.parentElement) o *= getComputedStyle(n).opacity; return o; });
-      const llega = async (a, que) => {
-        const fin = Date.now() + 4000;
-        while ((await opacidad(mas)) !== a || (await opacidad(asa)) !== a) {
-          assert.ok(Date.now() < fin, `${que}: ${await opacidad(mas)} y ${await opacidad(asa)}`);
-          await pagina.waitForTimeout(40);
-        }
-      };
+      // Se mira dentro de la página: se ven un segundo, y preguntando desde fuera se puede pasar.
+      const llega = async (a, que) => assert.ok(await mas.evaluate((mas, a) => new Promise((listo) => {
+        const fin = performance.now() + 4000;
+        const opacidad = (e) => { let o = 1; for (let n = e; n; n = n.parentElement) o *= getComputedStyle(n).opacity; return o; };
+        const mirar = () => {
+          const asa = document.querySelector('[aria-label="Arrastrar o mover bloque"]');
+          if (opacidad(mas) === a && opacidad(asa) === a) listo(true);
+          else if (performance.now() > fin) listo(false);
+          else requestAnimationFrame(mirar);
+        };
+        mirar();
+      }), a), que);
       const parrafo = await hoja.getByText("Escribe aquí").boundingBox();
       assert.equal(await mas.count(), 0, "al abrir no están");
-      // De paso no salen: lo que tardan, con el reloj de la página.
-      const espera = pagina.frames()[1].evaluate(() => new Promise((listo) => {
+      // De paso no salen: lo que tardan, con el reloj de la página. Primero se pone a mirar, y luego se mueve el ratón.
+      const reloj = await pagina.frames()[1].evaluateHandle(() => ({ espera: new Promise((listo) => {
         addEventListener("pointermove", () => {
           const desde = performance.now();
           const mirar = () => {
@@ -359,14 +362,16 @@ else {
           };
           mirar();
         }, { once: true });
-      }));
+      }) }));
       await pagina.mouse.move(parrafo.x + 100, parrafo.y + 8);
-      assert.ok((await espera) >= 190, `sale a los ${await espera} ms`);
-      await llega(1, "al quedarse");
+      const espera = await reloj.evaluate((r) => r.espera);
+      assert.ok(espera >= 190, `sale a los ${espera} ms`);
+      // Otro toque al ratón con la página ya mirando: el rato que se ven empieza de nuevo.
+      await Promise.all([llega(1, "al quedarse"), pagina.mouse.move(parrafo.x + 101, parrafo.y + 8)]);
       // A otro bloque: se va del viejo antes de salir en el nuevo.
       const antes = await mas.boundingBox();
       const titulo = await hoja.getByRole("heading").boundingBox();
-      const salto = mas.evaluate((e) => new Promise((listo) => {
+      const cambio = await mas.evaluateHandle((e) => ({ salto: new Promise((listo) => {
         // Lo que se veía justo antes y justo después de cambiar de sitio.
         let y = e.getBoundingClientRect().top, o = 1;
         const mirar = () => {
@@ -376,10 +381,11 @@ else {
           requestAnimationFrame(mirar);
         };
         mirar();
-      }));
+      }) }));
       await pagina.mouse.move(titulo.x + 60, titulo.y + 10);
-      assert.ok((await salto).every((o) => o < 0.5), `salta a la vista: ${await salto}`);
-      await llega(1, "en el otro bloque");
+      const salto = await cambio.evaluate((c) => c.salto);
+      assert.ok(salto.every((o) => o < 0.5), `salta a la vista: ${salto}`);
+      await Promise.all([llega(1, "en el otro bloque"), pagina.mouse.move(titulo.x + 61, titulo.y + 10)]);
       assert.ok((await mas.boundingBox()).y < antes.y);
       await pagina.mouse.move(parrafo.x + 100, parrafo.y + 8);
       await pagina.waitForTimeout(500);
@@ -388,13 +394,12 @@ else {
       await pagina.mouse.move(caja.x + 10, caja.y + 10, { steps: 3 });
       await llega(1, "al ponerse encima");
       await pagina.waitForTimeout(2000);
-      assert.equal(await opacidad(mas), 1, "encima no se va");
+      await llega(1, "encima no se va");
       await pagina.mouse.click(parrafo.x + 100, parrafo.y + 8);
       await pagina.keyboard.press("End");
       await pagina.keyboard.type("x");
       await llega(0, "al escribir");
-      await pagina.keyboard.press("Enter");
-      await llega(1, "en una línea nueva");
+      await Promise.all([llega(1, "en una línea nueva"), pagina.keyboard.press("Enter")]);
       await llega(0, "y al rato, no");
     }),
     probar("tras un cuelgue se recupera lo que no se guardó", "", async (p) => {
