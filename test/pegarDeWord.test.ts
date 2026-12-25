@@ -23,6 +23,19 @@ describe("pegar de Word", () => {
     );
   });
 
+  it("en «2.1.» cuenta el último, y valen «(3)», «1-» y «iv.»", () => {
+    expect(lists(item("2.", 1, "Dos"), item("2.1.", 2, "Dentro"), item("2.2.", 2, "Más"))).toBe('<ol start="2"><li>Dos<ol><li>Dentro</li><li>Más</li></ol></li></ol>');
+    for (const mark of ["(1)", "1-", "1", "iv.", "ñ)", "A.1."]) expect(lists(item(mark, 1, "Uno"))).toBe("<ol><li>Uno</li></ol>");
+  });
+
+  it.each(["Artículo 1.", "Cláusula 1ª", "Paso 1", "1.º", "Sec.1", "aa)"])("lo que Word numera con palabras (%s) se queda escrito", (mark) => {
+    expect(lists(item("·", 1, "Pan"), item(mark, 1, "Uno"), item("a)", 2, "Dentro"))).toBe(`<ul><li>Pan</li></ul>${mark} Uno<ol><li>Dentro</li></ol>`);
+  });
+
+  it("una viñeta de cualquier fuente sigue siendo una viñeta", () => {
+    for (const mark of ["·", "o", "§", "Ø", "ü", "v", "-", "=>", ""]) expect(lists(item(mark, 1, "Pan"))).toBe("<ul><li>Pan</li></ul>");
+  });
+
   it("copiadas solo las de dentro, son una lista", () => {
     expect(lists(item("o", 2, "Integral"), item("o", 2, "Blanco"), item("·", 1, "Vino"))).toBe("<ul><li>Integral</li><li>Blanco</li></ul><ul><li>Vino</li></ul>");
   });

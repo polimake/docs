@@ -51,21 +51,29 @@ export const StudioOrderedList = OrderedList.extend({
   },
 });
 
+/** «1.», «2)», «1-», «a)», «iv.» o «2.1.», que es el 1 de los de dentro. Una letra sola es la viñeta de otra fuente. */
+const NUMBER = /^[([]?(?:(?:\d+|\p{L}|[ivxlcdm]+)\.)*(\d+|(?:\p{L}|[ivxlcdm]+)(?=[.)\]:–-]))[.)\]:–-]*$/iu;
+
 /**
  * Word no pega sus listas como listas: cada elemento es un párrafo con la viñeta o el
  * número escritos delante, y el nivel en el estilo (`mso-list:l0 level2 lfo1`). Aquí se
- * hacen listas.
+ * hacen listas. Lo que numera con palabras («Artículo 1.») se queda en su párrafo, escrito.
  */
 export function wordLists(html: string): string {
   if (!html.includes("mso-list")) return html;
   const doc = new DOMParser().parseFromString(html, "text/html");
   // Las que siguen abiertas, de fuera adentro.
   let open: { level: number; list: HTMLElement }[] = [];
-  for (const p of doc.querySelectorAll('p[style*="mso-list"]')) {
+  for (const p of doc.querySelectorAll('p[style*="mso-list:l"]')) {
+    const mark = p.querySelector('[style*="mso-list:Ignore"]');
+    const text = mark?.textContent?.trim() ?? "";
+    const number = NUMBER.exec(text)?.[1];
+    if (!number && text.length > 1 && /[\p{L}\p{N}]/u.test(text)) {
+      mark!.textContent = `${text} `;
+      continue;
+    }
     if (p.previousElementSibling !== open[0]?.list) open = [];
     const level = Number(/level(\d)/.exec(p.getAttribute("style")!)?.[1] ?? 1);
-    const mark = p.querySelector('[style*="mso-list:Ignore"]');
-    const [, number] = /^\W*(\w+)[.)]/.exec(mark?.textContent ?? "") ?? [];
     mark?.remove();
     const tag = number ? "ol" : "ul";
     while (open.length && (open.at(-1)!.level > level || (open.at(-1)!.level === level && open.at(-1)!.list.localName !== tag))) open.pop();
