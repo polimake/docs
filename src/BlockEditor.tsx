@@ -141,7 +141,8 @@ function openLinkOnClick(view: EditorView, event: MouseEvent, open: (url: string
   if (!(anchor instanceof HTMLAnchorElement)) return false;
   event.preventDefault();
   if (view.editable && !(event.ctrlKey || event.metaKey)) return false;
-  open(anchor.href);
+  // Como está escrito: `anchor.href` convertiría «otra.md» en una dirección de esta página.
+  open(anchor.getAttribute("href")!);
   return true;
 }
 

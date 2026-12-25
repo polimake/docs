@@ -101,7 +101,7 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
     },
     "documento.sucio": ({ ref }) => (vale(ref), {}),
     "enlaces.abrir": ({ url }) => {
-      if (!url.startsWith("https://")) throw error("entrada");
+      if (!/^(https?:\/\/|mailto:)/.test(url)) throw error("entrada");
       return {};
     },
   };

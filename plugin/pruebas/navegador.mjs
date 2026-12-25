@@ -425,7 +425,7 @@ else {
     }),
     probar("Ctrl+clic en un enlace lo abre fuera, y uno que no se puede lo dice", "", async ({ pagina, marco, hoja }) => {
       await hoja.getByText("Escribe aquí").waitFor();
-      await pagina.evaluate(() => (nucleo.poner("e", "Ve a [mi web](https://x.test/a) o [escribe](mailto:a@x.test) ya.\n"), nucleo.abrir("e", "e.md")));
+      await pagina.evaluate(() => (nucleo.poner("e", "Ve a [mi web](https://x.test/a) o [escribe](mailto:a@x.test), o mira [la otra](otra.md) ya.\n"), nucleo.abrir("e", "e.md")));
       const pedidos = () => pagina.evaluate(() => nucleo.pidio("enlaces.abrir").map((p) => p.datos.url));
       await hoja.getByText("mi web").click();
       assert.deepEqual(await pedidos(), []);
@@ -434,8 +434,9 @@ else {
       // El párrafo no queda elegido.
       assert.equal(await marco.getByRole("button", { name: "Negrita" }).count(), 0);
       await hoja.getByText("escribe").click({ modifiers: ["Control"] });
+      await hoja.getByText("la otra").click({ modifiers: ["Control"] });
       await marco.getByText("No se pudo abrir ese enlace").waitFor();
-      assert.deepEqual(await pedidos(), ["https://x.test/a", "mailto:a@x.test"]);
+      assert.deepEqual(await pedidos(), ["https://x.test/a", "mailto:a@x.test", "otra.md"]);
     }),
     probar("poner un enlace: se escribe sin pinchar en la caja, y luego enseña el que hay", "", async ({ pagina, marco, hoja, texto }) => {
       await hoja.getByText("Escribe aquí").dblclick({ position: { x: 5, y: 10 } });
