@@ -479,6 +479,28 @@ else {
       await pagina.evaluate(() => nucleo.cerrar());
       assert.equal(await texto(), EJEMPLO);
     }),
+    probar("buscar enseña lo encontrado: fuera del buscador, en un párrafo enorme y en un desplegable", "", async ({ pagina, marco, hoja, foto }) => {
+      await hoja.getByText("Escribe aquí").waitFor();
+      const relleno = "Relleno para llegar. ".repeat(8).trim();
+      await pagina.evaluate((md) => (nucleo.poner("largo", md), nucleo.abrir("largo", "largo.md")), [
+        ...Array(30).fill(relleno), `${relleno.slice(0, 95)} camarón`, ...Array(30).fill(relleno), `${relleno.repeat(40)} percebe ${relleno.repeat(40)}`,
+        "<details>\n<summary>Fuera</summary>\n\n<details>\n<summary>Dentro</summary>\n\nUna nécora.\n\n</details>\n\n</details>",
+      ].join("\n\n") + "\n");
+      await hoja.getByText("Relleno").first().click();
+      await pagina.keyboard.press("Control+f");
+      const buscador = marco.getByRole("search");
+      const alto = pagina.viewportSize().height;
+      // «camarón», volviendo desde abajo, que es cuando queda arriba del todo.
+      for (const palabra of ["percebe", "camarón", "nécora"]) {
+        await marco.getByRole("textbox", { name: "Buscar" }).fill(palabra);
+        await buscador.getByRole("status").getByText("1 de 1").waitFor();
+        await pagina.waitForTimeout(300);
+        const caja = await hoja.locator(".bg-warning\\/60").boundingBox();
+        const barra = await buscador.boundingBox();
+        assert.ok(caja && caja.y >= barra.y + barra.height && caja.y + caja.height <= alto, `«${palabra}» no se ve: ${JSON.stringify({ caja, barra, alto })}`);
+        await foto(`buscar-${palabra}`);
+      }
+    }),
     probar("índice: va al título y marca dónde se está", "", async ({ pagina, marco, hoja, foto }) => {
       await hoja.getByText("Escribe aquí").waitFor();
       assert.equal(await marco.getByRole("navigation", { name: "Índice" }).count(), 0, "con un título no sale");

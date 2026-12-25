@@ -43,7 +43,8 @@ export function findMatches(doc: PMNode, query: string): Match[] {
 function stateFor(doc: PMNode, query: string, matches: Match[], index: number): SearchState {
   const decorations = DecorationSet.create(
     doc,
-    matches.map(({ from, to }, i) => Decoration.inline(from, to, { class: i === index ? "bg-warning/60" : "bg-warning/25" }))
+    // El margen, al desplazarse hasta él: lo que ocupa el buscador, para que no lo tape.
+    matches.map(({ from, to }, i) => Decoration.inline(from, to, i === index ? { class: "scroll-my-28 bg-warning/60", "data-docs-found": "" } : { class: "bg-warning/25" }))
   );
   return { query, matches, index, decorations };
 }
@@ -82,8 +83,12 @@ function reveal(editor: Editor): void {
   if (!match) return;
   const { tr, doc } = editor.state;
   editor.view.dispatch(tr.setSelection(TextSelection.create(doc, match.from, match.to)));
-  const { node } = editor.view.domAtPos(match.from);
-  (node instanceof Element ? node : node.parentElement)?.scrollIntoView?.({ block: "nearest" });
+  const found = editor.view.dom.querySelector("[data-docs-found]");
+  // Dentro de un desplegable cerrado no se vería: se abre, y los que lo lleven dentro.
+  if (found?.checkVisibility?.() === false) {
+    for (let at = found.closest('[data-open="false"]'); at; at = at.parentElement!.closest('[data-open="false"]')) at.querySelector("button")?.click();
+  }
+  requestAnimationFrame(() => found?.scrollIntoView({ block: "nearest" }));
 }
 
 /** Busca `query` y va al primero desde `near`. Vacío: deja de buscar. */
