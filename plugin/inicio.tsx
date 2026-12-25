@@ -87,7 +87,7 @@ function Documento({ sesion, preferencias }: { sesion: Sesion; preferencias: Pre
         <Aviso texto={t[soloLectura]}>{soloLectura === "fichero" || soloLectura === "permiso" ? copia : null}</Aviso>
       ) : null}
       {vista.copiaFallida ? (
-        <Aviso role="alert" texto={t.copiaFallida} />
+        <Aviso role="alert" texto={vista.copiaFallida === true ? t.copiaFallida : vista.copiaFallida} />
       ) : null}
       {guardado === "error" && !soloLectura ? (
         <Aviso role="alert" texto={`${t.porque[vista.motivo as keyof typeof t.porque] ?? t.error}. ${t.tuTextoSigue}`}>

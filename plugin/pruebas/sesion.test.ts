@@ -442,6 +442,9 @@ describe("guardar como", () => {
     m.falso.alElegir = { ref: "c", nombre: "c.md", enOtroMarco: true };
     await m.sesion.guardarComo();
     expect(m.sesion.vista).toMatchObject({ copiaFallida: true, guardado: "error" });
+    m.falso.alElegir = { ref: "c", nombre: "c.exe", noVale: "Un documento no se guarda como «.exe»" };
+    await m.sesion.guardarComo();
+    expect(m.sesion.vista).toMatchObject({ copiaFallida: "Un documento no se guarda como «.exe»", guardado: "error" });
     m.falso.alElegir = { ref: "c", nombre: "c.md" };
     await m.sesion.guardarComo();
     expect(m.sesion.vista).toMatchObject({ copiaFallida: false, guardado: "guardado" });

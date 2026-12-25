@@ -25,7 +25,7 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
     pedidos,
     /** Pon un código aquí y `documento.guardar` falla con él. */
     falloAlGuardar: null,
-    /** Lo que se elige en «guardar como»; `null` es cancelar, y con `enOtroMarco` falla. */
+    /** Lo que se elige en «guardar como»; `null` es cancelar, con `enOtroMarco` falla y con `noVale` no se admite. */
     alElegir: { ref: "ref-copia", nombre: "Copia.md" },
     /** «fichero» o «permiso»: `documento.leer` lo da como de solo lectura. */
     soloLectura: null,
@@ -83,8 +83,9 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
     "documento.guardarComo": ({ bytes }) => {
       if (!(bytes instanceof ArrayBuffer)) throw error("entrada");
       if (!falso.alElegir) throw error("cancelado");
-      const { ref, nombre, enOtroMarco } = falso.alElegir;
+      const { ref, nombre, enOtroMarco, noVale } = falso.alElegir;
       if (enOtroMarco) throw error("fallo");
+      if (noVale) throw error("entrada", noVale);
       borradores.delete(abierta);
       if (abierta !== ref) caducadas.add(abierta);
       abierta = ref;

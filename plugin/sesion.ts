@@ -28,8 +28,8 @@ export interface Vista {
   motivo: Codigo | null;
   /** En un conflicto: lo de fuera ya no es un texto, y no se puede cargar. */
   otraRota: boolean;
-  /** No se pudo guardar la copia; lo abierto sigue como estaba. */
-  copiaFallida: boolean;
+  /** No se pudo guardar la copia; lo abierto sigue como estaba. Con texto, el motivo que da el núcleo. */
+  copiaFallida: boolean | string;
 }
 
 interface Abierto {
@@ -330,7 +330,9 @@ export class Sesion {
       if (this.hayCambios(doc)) this.cambio();
       return true;
     } catch (e) {
-      if (!(e instanceof ErrorDelNucleo && e.codigo === "cancelado")) this.pintar({ copiaFallida: true });
+      const { codigo, message } = e as ErrorDelNucleo;
+      // «entrada»: lo elegido no vale, y el mensaje dice por qué.
+      if (codigo !== "cancelado") this.pintar({ copiaFallida: codigo === "entrada" ? message : true });
       if (this.vista.guardado === "sin_guardar") this.guardarLuego();
       return false;
     }
