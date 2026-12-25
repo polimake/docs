@@ -97,11 +97,13 @@ function Documento({ sesion, idioma }: { sesion: Sesion; idioma: Idioma }) {
         </Aviso>
       ) : null}
       {guardado === "conflicto" ? (
-        <Aviso role="alert" texto={t.avisoDeConflicto}>
+        <Aviso role="alert" texto={vista.otraRota ? t.otraRota : t.avisoDeConflicto}>
           {copia}
-          <Button size="sm" variant="outline" title={t.recargarDetalle} onClick={() => void sesion.recargar()}>
-            {t.recargar}
-          </Button>
+          {vista.otraRota ? null : (
+            <Button size="sm" variant="outline" title={t.recargarDetalle} onClick={() => void sesion.recargar()}>
+              {t.recargar}
+            </Button>
+          )}
           {soloLectura ? null : (
             <Button size="sm" title={t.quedarseDetalle} onClick={() => void sesion.quedarseConLoSuyo()}>
               {t.quedarse}

@@ -178,6 +178,28 @@ describe("cambios desde fuera", () => {
     return m;
   };
 
+  it("lo que no es un texto no se abre, y si lo de fuera deja de serlo no se pierde lo que se ve", async () => {
+    const m = montar();
+    m.falso.poner("foto", new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 13]));
+    await expect(m.abrir("foto")).rejects.toThrow();
+    expect(m.sesion.vista.errorAlAbrir).toBe("noEsTexto");
+    m.falso.poner("a", "Uno\n");
+    await m.abrir("a");
+    m.falso.cambiarFuera("a", new Uint8Array(5));
+    await vi.waitFor(() => expect(m.sesion.vista).toMatchObject({ guardado: "conflicto", otraRota: true, cuerpo: "Uno\n" }));
+    // Al cerrar se pregunta, y si se corta la luz queda en el borrador.
+    await expect(m.falso.cerrar()).rejects.toMatchObject({ codigo: "conflicto" });
+    await vi.waitFor(() => expect(m.falso.borradores.has("a")).toBe(true), ESPERA_DEL_BORRADOR + 1000);
+    // Si vuelve a estar bien, se carga solo; y si no, se pone el que se ve.
+    m.falso.cambiarFuera("a", "Dos\n");
+    await vi.waitFor(() => expect(m.sesion.vista).toMatchObject({ guardado: "guardado", otraRota: false, cuerpo: "Dos\n" }));
+    m.falso.cambiarFuera("a", new Uint8Array(5));
+    await vi.waitFor(() => expect(m.sesion.vista.otraRota).toBe(true));
+    await m.sesion.quedarseConLoSuyo();
+    expect(m.sesion.vista).toMatchObject({ guardado: "guardado", otraRota: false });
+    expect(m.falso.texto("a")).toBe("Dos\n");
+  }, 8000);
+
   it("en conflicto no se pisa nada, ni al cerrar", async () => {
     const m = await conConflicto();
     await expect(m.falso.cerrar()).rejects.toMatchObject({ codigo: "conflicto" });

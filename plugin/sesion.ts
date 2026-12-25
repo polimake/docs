@@ -21,11 +21,13 @@ export interface Vista {
   cuerpo: string | null;
   soloLectura: null | "fichero" | "codificacion" | "no_se_conserva";
   guardado: EstadoDelGuardado;
-  errorAlAbrir: null | "noSeAbre" | "pesaDemasiado";
+  errorAlAbrir: null | "noSeAbre" | "pesaDemasiado" | "noEsTexto";
   /** Se ha abierto con un borrador que no se llegó a guardar. */
   recuperado: boolean;
   /** Por qué no se pudo guardar, si `guardado` es «error». */
   motivo: Codigo | null;
+  /** En un conflicto: lo de fuera ya no es un texto, y no se puede cargar. */
+  otraRota: boolean;
   /** No se pudo guardar la copia; lo abierto sigue como estaba. */
   copiaFallida: boolean;
 }
@@ -63,7 +65,7 @@ type Leido = { bytes: ArrayBuffer; revision: unknown; soloLectura?: unknown; bor
 const iguales = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);
 
 export class Sesion {
-  vista: Vista = { clave: 0, nombre: "", cuerpo: null, soloLectura: null, guardado: "guardado", errorAlAbrir: null, recuperado: false, motivo: null, copiaFallida: false };
+  vista: Vista = { clave: 0, nombre: "", cuerpo: null, soloLectura: null, guardado: "guardado", errorAlAbrir: null, recuperado: false, motivo: null, otraRota: false, copiaFallida: false };
   private doc: Abierto | null = null;
   private oyentes = new Set<() => void>();
   private reloj: ReturnType<typeof setTimeout> | undefined;
@@ -79,7 +81,7 @@ export class Sesion {
   };
 
   private pintar(cambio: Partial<Vista>) {
-    this.vista = { ...this.vista, ...cambio };
+    this.vista = { ...this.vista, ...(cambio.guardado && { otraRota: false }), ...cambio };
     for (const oyente of this.oyentes) oyente();
   }
 
@@ -99,6 +101,7 @@ export class Sesion {
       }
       // Mientras se leía se pudo seguir escribiendo en el de antes.
       if (!(await this.guardarYa())) throw this.porQueNoSeGuardo();
+      errorAlAbrir = "noEsTexto";
       this.poner(ref, nombre, leido, true);
     } catch (e) {
       if (!this.doc && apertura === this.apertura) this.pintar({ nombre, errorAlAbrir });
@@ -108,13 +111,10 @@ export class Sesion {
 
   /**
    * `recuperar`: si hay un borrador, se abre con él. Si el fichero cambió después,
-   * como un conflicto: se elige con cuál quedarse.
+   * como un conflicto: se elige con cuál quedarse. Si no es un texto, falla y no
+   * cambia nada.
    */
   private poner(ref: unknown, nombre: string, { bytes, revision, soloLectura: motivo, borrador }: Leido, recuperar = false) {
-    clearTimeout(this.reloj);
-    clearTimeout(this.relojDelBorrador);
-    this.relojDelBorrador = undefined;
-    if (this.doc) this.avisarSucio(this.doc, false);
     const copia = new Uint8Array(bytes);
     const delBorrador = recuperar && borrador ? new Uint8Array(borrador.bytes) : copia;
     const recuperado = !iguales(delBorrador, copia);
@@ -129,6 +129,12 @@ export class Sesion {
       texto = new TextDecoder(utf16 ?? "windows-1252").decode(origen);
       soloLectura = "codificacion";
     }
+    // Una foto, un programa, o lo que queda tras un corte de luz: guardar encima lo acabaría de romper.
+    if (texto.includes("\0")) throw new ErrorDelNucleo("entrada", "El fichero no es un texto");
+    clearTimeout(this.reloj);
+    clearTimeout(this.relojDelBorrador);
+    this.relojDelBorrador = undefined;
+    if (this.doc) this.avisarSucio(this.doc, false);
     const bom = texto.startsWith("\uFEFF") ? "\uFEFF" : "";
     const crlf = /\r\n/.test(texto);
     const { propiedades, resto } = partirLasPropiedades(texto.slice(bom.length).replace(/\r\n/g, "\n"));
@@ -219,6 +225,10 @@ export class Sesion {
   }
 
   private hayCambios(doc: Abierto): boolean {
+    return this.vista.otraRota || this.seHaTocado(doc);
+  }
+
+  private seHaTocado(doc: Abierto): boolean {
     // Si no se puede editar, lo único sin guardar es lo recuperado.
     if (!doc.leer) return doc.recuperado;
     try {
@@ -341,7 +351,7 @@ export class Sesion {
     while (this.guardando) await this.guardando;
     const doc = this.doc;
     if (!doc || doc.ref !== ref || doc.revision === revision) return;
-    if (this.hayCambios(doc)) return this.enConflicto(doc, revision);
+    if (this.seHaTocado(doc)) return this.enConflicto(doc, revision);
     // «Guardar una copia» puede llevarlo a otro fichero mientras se lee.
     const sigue = () => this.doc === doc && doc.ref === ref;
     let leido: Leido;
@@ -354,15 +364,25 @@ export class Sesion {
     while (this.guardando) await this.guardando;
     if (!sigue()) return;
     // Mientras se leía se pudo empezar a escribir.
-    if (this.hayCambios(doc)) return this.enConflicto(doc, leido.revision);
-    if (iguales(doc.bytes, new Uint8Array(leido.bytes))) doc.revision = leido.revision;
-    else this.poner(ref, doc.nombre, leido);
+    if (this.seHaTocado(doc)) return this.enConflicto(doc, leido.revision);
+    if (!this.vista.otraRota && iguales(doc.bytes, new Uint8Array(leido.bytes))) doc.revision = leido.revision;
+    else this.cargarLoDeFuera(doc, leido);
   }
 
-  private enConflicto(doc: Abierto, revision: unknown) {
+  private cargarLoDeFuera(doc: Abierto, leido: Leido) {
+    try {
+      this.poner(doc.ref, doc.nombre, leido);
+    } catch {
+      // Se queda lo que se ve, que ya no está en el fichero, y no se escribe encima sin preguntar.
+      this.enConflicto(doc, leido.revision, true);
+      this.cambio();
+    }
+  }
+
+  private enConflicto(doc: Abierto, revision: unknown, otraRota = false) {
     doc.revisionDeFuera = revision;
     clearTimeout(this.reloj);
-    this.pintar({ guardado: "conflicto" });
+    this.pintar({ guardado: "conflicto", otraRota });
   }
 
   /** Ante un conflicto: lo de fuera, y se pierde lo propio. */
@@ -372,7 +392,7 @@ export class Sesion {
     if (!doc || this.guardando) return;
     try {
       const leido = await this.nucleo.pedir<Leido>("documento.leer", { ref: doc.ref });
-      if (this.doc === doc && !this.guardando) this.poner(doc.ref, doc.nombre, leido);
+      if (this.doc === doc && !this.guardando) this.cargarLoDeFuera(doc, leido);
     } catch {
       // No se ha podido leer: sigue el conflicto, con lo propio en pantalla.
     }
