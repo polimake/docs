@@ -504,6 +504,14 @@ else {
       assert.equal(await marco.getByRole("search").count(), 0);
       await pagina.evaluate(() => nucleo.cerrar());
       assert.equal(await texto(), EJEMPLO.replace("Documento", "trocumento").replace("* dos", "* tros"));
+      // Intro sin nada que reemplazar no es un reemplazo: Ctrl+Z sigue siendo de la caja.
+      await hoja.getByText("trocumento").click();
+      await pagina.keyboard.press("Control+f");
+      await buscar.fill("nada de esto");
+      await marco.getByRole("textbox", { name: "Reemplazar por" }).press("Enter");
+      await pagina.keyboard.press("Control+z");
+      await pagina.keyboard.press("Escape");
+      await hoja.getByText("trocumento").waitFor();
       // Y se deshace de una vez.
       await pagina.keyboard.press("Control+z");
       await pagina.evaluate(() => nucleo.cerrar());

@@ -54,6 +54,7 @@ export function SearchBar({ editor, editable, onClose }: { editor: Editor; edita
     }
   };
   const replace = (all: boolean) => {
+    if (!total) return;
     replaceMatches(editor, replacement, all);
     replaced.current = true;
     // Sin resultados los botones se apagan, y uno apagado deja las teclas sin dueño.
