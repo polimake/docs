@@ -239,6 +239,9 @@ export class Sesion {
         const markdown = doc.leer();
         this.pintar({ guardado: "guardando" });
         const bytes = this.aBytes(doc, markdown);
+        // Antes de escribir, el núcleo lo deja en el borrador: si falla, ahí se queda.
+        doc.hayBorrador = true;
+        doc.borrador = null;
         const { revision } = await this.nucleo.pedir<{ revision: unknown }>(
           "documento.guardar",
           { ref: doc.ref, bytes, revision: doc.revision },
@@ -248,7 +251,6 @@ export class Sesion {
         doc.guardado = markdown;
         doc.bytes = new Uint8Array(this.aBytes(doc, markdown));
         doc.hayBorrador = false;
-        doc.borrador = null;
         aunqueNoCambie = false;
         // Al guardar, el núcleo lo da por limpio: si se siguió escribiendo, se le vuelve a decir.
         if (this.hayCambios(doc)) {

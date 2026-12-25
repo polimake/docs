@@ -70,10 +70,12 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
       return { bytes: f.bytes.slice().buffer, revision: f.revision, ...(falso.soloLectura ? { soloLectura: falso.soloLectura } : {}), ...(borrador ? { borrador: { bytes: borrador.bytes.slice(0), revision: borrador.revision } } : {}) };
     },
     "documento.guardar": ({ ref, bytes, revision }) => {
-      if (falso.falloAlGuardar) throw error(falso.falloAlGuardar);
       if (!(bytes instanceof ArrayBuffer)) throw error("entrada");
       vale(ref);
       if (ficheros.get(ref)?.revision !== revision) throw Object.assign(error("conflicto"), { revision: ficheros.get(ref)?.revision });
+      // Antes de escribir, lo nuevo va al borrador: si falla, ahí se queda.
+      borradores.set(ref, { bytes, revision });
+      if (falso.falloAlGuardar) throw error(falso.falloAlGuardar);
       falso.poner(ref, new Uint8Array(bytes), nuevaRevision());
       borradores.delete(ref);
       return { revision: falso.revision(ref) };

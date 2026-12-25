@@ -273,6 +273,33 @@ describe("borrador", () => {
     expect(m.falso.borradores.size).toBe(0);
   });
 
+  it("lo que no se pudo guardar y se deshace no vuelve la próxima vez", async () => {
+    const m = montar();
+    m.falso.poner("a", "Hola\n");
+    await m.abrir("a");
+    m.falso.falloAlGuardar = "disco_lleno";
+    m.escribir("Mío\n");
+    expect(await m.sesion.guardarYa()).toBe(false);
+    expect(m.falso.borradores.size).toBe(1);
+    m.escribir("Hola\n");
+    await m.falso.cerrar();
+    expect(m.falso.borradores.size).toBe(0);
+  });
+
+  it("si se vuelve a lo del último borrador después de un guardado fallido, el borrador también vuelve", async () => {
+    const m = await conBorrador();
+    const antes = m.editor.texto;
+    // Lo deja el reloj; el guardado que falla pone otro encima.
+    await vi.waitFor(() => expect(m.falso.pidio("documento.borrador")).toHaveLength(1), ESPERA_DEL_BORRADOR + 1000);
+    m.escribir("Otra cosa\n");
+    expect(await m.sesion.guardarYa()).toBe(false);
+    // En conflicto ya no se intenta guardar: solo queda el borrador.
+    m.falso.cambiarFuera("a", "De fuera\n");
+    await vi.waitFor(() => expect(m.sesion.vista.guardado).toBe("conflicto"));
+    m.escribir(antes);
+    await vi.waitFor(() => expect(new TextDecoder().decode(m.falso.borradores.get("a").bytes)).toContain("dos y medio"), ESPERA_DEL_BORRADOR + 1000);
+  }, 10_000);
+
   it("si el fichero ya no se puede escribir, se ve el borrador y se guarda en una copia", async () => {
     const m = trasElCuelgue(await conBorrador());
     m.falso.soloLectura = "permiso";
