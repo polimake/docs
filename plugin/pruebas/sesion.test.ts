@@ -222,6 +222,20 @@ describe("cambios desde fuera", () => {
     expect(m.falso.texto("a")).toBe("Uno\n");
   });
 
+  it("si lo dañado fuera vuelve a estar como al abrirlo, el aviso se quita", async () => {
+    const m = montar();
+    m.falso.poner("a", "Uno\n");
+    await m.abrir("a");
+    m.falso.cambiarFuera("a", new Uint8Array(5));
+    await vi.waitFor(() => expect(m.sesion.vista.otraRota).toBe(true));
+    // La revisión sale de lo que hay dentro: es la misma.
+    m.falso.poner("a", "Uno\n");
+    m.falso.avisar("alCambiarFuera", { ref: "a", revision: "r1" });
+    await vi.waitFor(() => expect(m.sesion.vista).toMatchObject({ guardado: "guardado", otraRota: false, cuerpo: "Uno\n" }));
+    await m.falso.cerrar();
+    expect(m.falso.pidio("documento.guardar")).toHaveLength(0);
+  });
+
   it("dañado fuera y luego sin poder leerse, tampoco se da por guardado", async () => {
     const m = montar();
     m.falso.poner("a", "Uno\n");

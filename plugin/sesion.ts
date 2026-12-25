@@ -354,7 +354,7 @@ export class Sesion {
     // Puede ser el eco de lo que se está guardando: se sabe al acabar.
     while (this.guardando) await this.guardando;
     const doc = this.doc;
-    if (!doc || doc.ref !== ref || doc.revision === revision) return;
+    if (!doc || doc.ref !== ref || (doc.revision === revision && !doc.roto)) return;
     if (this.seHaTocado(doc)) return this.enConflicto(doc, revision);
     // «Guardar una copia» puede llevarlo a otro fichero mientras se lee.
     const sigue = () => this.doc === doc && doc.ref === ref;
