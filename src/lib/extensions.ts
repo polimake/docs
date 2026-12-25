@@ -9,7 +9,7 @@ import { TableKit, TableView } from "@tiptap/extension-table";
 import { Placeholder } from "@tiptap/extensions";
 import { Markdown } from "@tiptap/markdown";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { studioBlockNodeClass as cls, type StudioBlockNodeVariant } from "@polimake/ui";
+import { cn, studioBlockNodeClass as cls, type StudioBlockNodeVariant } from "@polimake/ui";
 import { DividerView } from "../ui/blockViews";
 import { Callout, ExitBlock, Toggle } from "./blocks";
 import { StudioCodeBlock } from "./codeBlock";
@@ -108,11 +108,11 @@ const StudioTaskItem = TaskItem.extend({
   },
 });
 
-/** La tabla en su contenedor del kit (desplazable en horizontal). */
+/** La tabla en su contenedor del kit (desplazable en horizontal), con sitio debajo para su «+» de añadir fila. */
 class StudioTableView extends TableView {
   constructor(node: PMNode, cellMinWidth: number, view: unknown, HTMLAttributes?: Record<string, unknown>) {
     super(node, cellMinWidth, view as never, HTMLAttributes);
-    this.dom.className = cls("table");
+    this.dom.className = cn(cls("table"), "mb-5");
   }
 }
 

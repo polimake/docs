@@ -426,6 +426,10 @@ else {
       await hoja.getByRole("cell", { name: "2", exact: true }).hover();
       await pagina.waitForTimeout(100);
       await foto("tabla");
+      // Sin tapar el párrafo de debajo.
+      const mas = await boton("Añadir fila").boundingBox();
+      const debajo = (await hoja.locator("> p").last().boundingBox()).y;
+      assert.ok(mas.y + mas.height <= debajo, `el «+» acaba en ${mas.y + mas.height} y el texto empieza en ${debajo}`);
       await elegir("Opciones de la columna", "Centrar");
       assert.deepEqual((await tabla())[1], "|-|:-:|-|");
       await hoja.getByRole("cell", { name: "x", exact: true }).hover();
