@@ -84,6 +84,12 @@ describe("abrir y guardar", () => {
     m.falso.poner("a", new Uint8Array([0x61, 0xf1, 0x6f]));
     await m.abrir("a");
     expect(m.sesion.vista).toMatchObject({ soloLectura: "codificacion", cuerpo: "año" });
+    // «ñ» en UTF-16, con sus marcas: como lo deja el Bloc de notas.
+    for (const bytes of [[0xff, 0xfe, 0xf1, 0x00], [0xfe, 0xff, 0x00, 0xf1]]) {
+      m.falso.poner("u", new Uint8Array(bytes));
+      await m.abrir("u");
+      expect(m.sesion.vista).toMatchObject({ soloLectura: "codificacion", cuerpo: "ñ" });
+    }
     m.falso.poner("b", "uno <!-- nota --> dos\n");
     // Un editor que pierde el comentario.
     const { sesion } = m;

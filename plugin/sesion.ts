@@ -119,7 +119,9 @@ export class Sesion {
     try {
       texto = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(origen);
     } catch {
-      texto = new TextDecoder("windows-1252").decode(origen);
+      // El «Unicode» del Bloc de notas se conoce por sus dos primeros bytes.
+      const utf16 = { "255,254": "utf-16le", "254,255": "utf-16be" }[origen.slice(0, 2).join()];
+      texto = new TextDecoder(utf16 ?? "windows-1252").decode(origen);
       soloLectura = "codificacion";
     }
     const bom = texto.startsWith("\uFEFF") ? "\uFEFF" : "";
