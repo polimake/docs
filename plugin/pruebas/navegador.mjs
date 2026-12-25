@@ -161,6 +161,20 @@ else {
       await p.pagina.evaluate(() => nucleo.cerrar());
       assert.equal((await p.texto()).split("Escribe aquí").length - 1, 2);
     }),
+    probar("un divisor pulsado se marca, sin la barra de formato encima", "", async ({ pagina, marco, hoja, foto }) => {
+      await hoja.getByText("Escribe aquí").waitFor();
+      await pagina.evaluate(() => (nucleo.poner("raya", "Antes.\n\n---\n\nDespués.\n"), nucleo.abrir("raya", "raya.md")));
+      await hoja.getByText("Antes.").dblclick();
+      await marco.getByRole("button", { name: "Negrita" }).waitFor();
+      const raya = hoja.locator(".node-horizontalRule");
+      await raya.click();
+      await marco.getByRole("button", { name: "Negrita" }).waitFor({ state: "detached" });
+      assert.equal(await raya.evaluate((e) => getComputedStyle(e).outlineStyle), "solid");
+      await foto("divisor");
+      await pagina.keyboard.press("Delete");
+      await pagina.evaluate(() => nucleo.cerrar());
+      assert.equal(await pagina.evaluate(() => nucleo.texto("raya")), "Antes.\n\nDespués.\n");
+    }),
     probar("lo pegado de Word entra con sus listas", "", async (p) => {
       await escribir(p, "");
       await p.pagina.keyboard.press("Enter");

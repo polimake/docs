@@ -3,6 +3,7 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import type { Editor } from "@tiptap/core";
+import { NodeSelection } from "@tiptap/pm/state";
 import { useEditorState } from "@tiptap/react";
 import { useTextos } from "../textos";
 import {
@@ -63,9 +64,10 @@ export function FloatingToolbar({
   const state = useEditorState({
     editor,
     selector: ({ editor: e }) => {
-      const empty = e.state.selection.empty;
-      // Dentro de un bloque de código no hay formato que poner.
-      return { empty, inCode: e.isActive("codeBlock"), active: empty ? [] : MARKS.map((def) => e.isActive(def.mark)) };
+      const { selection } = e.state;
+      // En un bloque de código, o con un bloque elegido y no su texto (un divisor), no hay formato que poner.
+      const empty = selection.empty || selection instanceof NodeSelection || e.isActive("codeBlock");
+      return { empty, active: empty ? [] : MARKS.map((def) => e.isActive(def.mark)) };
     },
   });
   const [position, setPosition] = React.useState<{ left: number; top: number } | null>(null);
@@ -119,7 +121,6 @@ export function FloatingToolbar({
   return (
     <>
       {position &&
-        !state.inCode &&
         !link.open &&
         createPortal(
           <StudioEditorFloatingToolbar visible position={position}>

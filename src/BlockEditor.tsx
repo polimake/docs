@@ -298,6 +298,8 @@ function Editor({
           "max-sm:[&_[data-slot=studio-block-editor-sheet]>div]:pl-12",
           // Al arrastrar un bloque (lo marca el asa), los demás se atenúan.
           "[&_.ProseMirror>*]:transition-opacity [&_.ProseMirror>*]:duration-200",
+          // Un bloque elegido entero (un divisor, una foto): se ve cuál borra Supr.
+          "not-data-[block-dragging]:[&_.ProseMirror-selectednode]:outline-2 [&_.ProseMirror-selectednode]:outline-offset-2 [&_.ProseMirror-selectednode]:outline-primary",
           "data-[block-dragging]:[&_[data-docs-table-controls]]:hidden",
           "data-[block-dragging]:[&_.ProseMirror>:not(.ProseMirror-selectednode)]:opacity-35",
           className,
