@@ -216,7 +216,9 @@ function Editor({
   React.useEffect(() => {
     if (!editor) return;
     editor.view.dom.ariaLabel = label;
-    editor.view.dispatch(editor.state.tr);
+    // Si acaba en lista, tabla o divisor, Tiptap le pone una línea vacía detrás con lo primero que pase, aunque
+    // sea poner el cursor: que sea ahora, sin contar como un cambio ni como algo que deshacer.
+    editor.view.dispatch(editor.state.tr.setMeta("preventUpdate", true).setMeta("addToHistory", false));
   }, [editor, label]);
 
   const [searching, setSearching] = React.useState(false);
