@@ -1,4 +1,4 @@
-import { mergeAttributes, type AnyExtension } from "@tiptap/core";
+import { mergeAttributes, type AnyExtension, type Node } from "@tiptap/core";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import { StarterKit } from "@tiptap/starter-kit";
 import { Heading } from "@tiptap/extension-heading";
@@ -13,6 +13,7 @@ import { studioBlockNodeClass as cls, type StudioBlockNodeVariant } from "@polim
 import { DividerView } from "../ui/blockViews";
 import { Callout, ExitBlock, Toggle } from "./blocks";
 import { StudioCodeBlock } from "./codeBlock";
+import { escapeLineStarts } from "./markdown";
 import { StudioListItem, StudioOrderedList } from "./lists";
 import { MmMedia } from "./mmMedia";
 import { SlashCommand } from "./slash";
@@ -30,6 +31,24 @@ import { StudioTable } from "./table";
  * los que tienen piezas (divisor, nota, desplegable, media) son vistas de React
  * con los componentes del kit.
  */
+
+/** Lo de Tiptap, y que el texto de un párrafo lo siga siendo al volver a abrirlo. */
+const StudioStarterKit = StarterKit.extend({
+  addExtensions() {
+    const extensions = this.parent?.() ?? [];
+    return extensions.map((extension) =>
+      extension.name !== "paragraph"
+        ? extension
+        : (extension as Node).extend({
+            renderMarkdown(node, helpers, context) {
+              const text = this.parent?.(node, helpers, context) ?? "";
+              // Una casilla de una tabla no tiene títulos ni listas.
+              return context.parentType === "table" ? text : escapeLineStarts(text);
+            },
+          })
+    );
+  },
+});
 
 /** Lo mismo que pone `StudioBlockNode`: sus clases y su `data-slot`/`data-variant`. */
 const attrs = (variant: StudioBlockNodeVariant) => ({
@@ -106,7 +125,7 @@ export function buildBlockEditorExtensions({
   taskLabel: string;
 }): AnyExtension[] {
   return [
-    StarterKit.configure({
+    StudioStarterKit.configure({
       heading: false,
       horizontalRule: false,
       codeBlock: false,

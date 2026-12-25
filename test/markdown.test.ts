@@ -124,6 +124,20 @@ describe("Markdown de ida y vuelta", () => {
     expect(idaYVuelta(md)).toBe(md);
   });
 
+  it.each(["# no", "- no", "+ no", "1. no", "2024) no", "D. Juan", "iv. no", "---", "- - -", "    no", "\tno", "  # no", "a\n- b", "a\n1. b\n1. c", "a\n# b", "a\n---", "a\n==="])(
+    "«%s» escrito como texto sigue siendo texto al volver a abrirlo",
+    (text) => {
+      const lines = text.split("\n").flatMap((line, i) => [...(i ? [{ type: "hardBreak" }] : []), { type: "text", text: line }]);
+      const paragraph = { type: "paragraph", content: lines };
+      for (const doc of [[paragraph], [{ type: "blockquote", content: [paragraph] }]]) expect(markdownToDoc(docToMarkdown(doc))).toEqual(doc);
+    }
+  );
+
+  it("solo se escapa lo que hace falta", () => {
+    const md = "Sr. Pepe, 1.5 kg de -x- y #hola\naño\n2024. Fin\n\n| 1. a | - b |\n| ---- | --- |\n| # c  | 2)  |\n";
+    expect(idaYVuelta(md)).toBe(md);
+  });
+
   it("tidyMarkdown: un salto de línea al final, o nada", () => {
     expect(tidyMarkdown("\n\nA\n\n\n\nB\n\n")).toBe("A\n\nB\n");
     expect(tidyMarkdown("&nbsp;\n\n")).toBe("");

@@ -67,6 +67,22 @@ export function tidyMarkdown(text: string): string {
   return tidy ? `${tidy}\n` : "";
 }
 
+/** Lo que empieza una lista numerada, también las de Tiptap con letras («a.», «iv)»). */
+const NUMBER = /^(\s*(?:\d{1,9}|[a-z]{1,2}|[A-Z]{1,2}|[ivxlcdm]+|[IVXLCDM]+))(?=[.)](?:\s|$))/;
+
+/**
+ * El texto de un párrafo, con escapado lo que al volver a abrirlo sería otra cosa: un
+ * título, una lista o una raya al principio de una línea, y código si empieza con sangría.
+ */
+export function escapeLineStarts(text: string): string {
+  return text
+    .replace(NUMBER, "$1\\")
+    // En mitad de un párrafo, solo el 1 empieza una lista.
+    .replace(/(\n[ \t]*1)(?=[.)][ \t])/g, "$1\\")
+    .replace(/^([ \t]*)(?=(?:#{1,6}|[-+])(?:[ \t]|$)|[-=]+[ \t]*$)/gm, "$1\\")
+    .replace(/^(?: (?= {3}| {0,2}\t)|\t)/, (space) => `&#${space.charCodeAt(0)};`);
+}
+
 /** Sin la marca de orden de bytes (BOM) con la que empiezan algunos `.md`. */
 export function withoutBom(text: string): string {
   return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
