@@ -51,6 +51,8 @@ import { BlockEditor, markdownToDoc, type BlockEditorHandle } from "@pm/docs";
 - **Zoom del documento**: con el editor montado, Ctrl/Cmd + rueda, pellizcar en el
   trackpad y Ctrl/Cmd + `+` `−` `0` agrandan solo la hoja (o el título y el texto
   en `column`), desde el centro, y no la página entera (`lib/zoom.ts`, del 50 % al 300 %).
+- **Títulos**: Ctrl/Cmd + Mayús + `1` `2` `3`, y `0` para volver a párrafo. También
+  con Ctrl + Alt, salvo en los teclados en que eso es AltGr y escribe otro signo.
 - **Buscar y reemplazar**: Ctrl/Cmd + F con el foco en el editor, o `openSearch()`.
 - **Índice**: a la derecha de la hoja, con dos títulos o más y sitio para él (880 px).
 - **Tablas**: los mandos salen en la tabla que está bajo el puntero o el cursor. El

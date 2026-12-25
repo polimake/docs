@@ -66,7 +66,8 @@ export function useZoomDeHoja(contenedorRef: React.RefObject<HTMLElement | null>
       aplicar(limitarZoom(zoomRef.current * Math.exp(-delta * 0.01)));
     };
     const alTeclear = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      // Lo que ya usa el editor no es del zoom: Ctrl+Mayús+0 da «=» en el teclado español.
+      if (event.defaultPrevented || !(event.ctrlKey || event.metaKey) || event.altKey) return;
       const siguiente = zoomDeTecla(event.key, zoomRef.current);
       if (siguiente === null) return;
       event.preventDefault();

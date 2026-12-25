@@ -460,6 +460,26 @@ else {
       await pagina.evaluate(() => nucleo.cerrar());
       assert.match(await texto(), /\[Escribe\]\(https:\/\/otro\.com\) aquí.*!/);
     }),
+    probar("títulos con el teclado español, sin pisar lo que escribe AltGr", "", async ({ pagina, hoja, marco }) => {
+      const cdp = await pagina.context().newCDPSession(pagina);
+      const pulsar = async (numero, key, modifiers, text) => {
+        const tecla = { code: `Digit${numero}`, windowsVirtualKeyCode: 48 + numero, key, modifiers };
+        await cdp.send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", text, ...tecla });
+        await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", ...tecla });
+      };
+      const [alt, ctrl, mayus] = [1, 2, 8];
+      await hoja.getByText("Escribe aquí").click();
+      const bloque = () => hoja.evaluate((e) => e.editor.state.selection.$from.parent).then((n) => n.attrs?.level ?? 0);
+      for (const [numero, key] of [[1, "!"], [2, '"'], [3, "·"], [0, "="]]) {
+        await pulsar(numero, key, ctrl + mayus);
+        assert.equal(await bloque(), numero, `Ctrl+Mayús+${numero}`);
+      }
+      assert.equal(await hoja.evaluate((e) => e.closest("[style*=zoom]")?.style.zoom ?? ""), "", "Ctrl+Mayús+0 no agranda");
+      await pagina.keyboard.press("End");
+      for (const [numero, key] of [[1, "|"], [2, "@"], [3, "#"]]) await pulsar(numero, key, ctrl + alt, key);
+      await marco.getByText("|@#").waitFor();
+      assert.equal(await bloque(), 0);
+    }),
     probar("tablas: añadir, alinear y quitar filas y columnas", "", async ({ pagina, marco, hoja, texto, foto }) => {
       const boton = (name) => marco.getByRole("button", { name, exact: true });
       const elegir = async (menu, opcion) => {

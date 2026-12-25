@@ -58,6 +58,11 @@ const attrs = (variant: StudioBlockNodeVariant) => ({
 });
 
 const StudioHeading = Heading.extend({
+  // Además de Ctrl+Alt, que en el teclado español es AltGr y escribe | @ #: con Mayúsculas, como las listas (7, 8 y 9).
+  addKeyboardShortcuts() {
+    const byLevel = this.options.levels.map((level) => [`Mod-Shift-${level}`, () => this.editor.commands.toggleHeading({ level })]);
+    return { ...this.parent?.(), ...Object.fromEntries(byLevel), "Mod-Shift-0": () => this.editor.commands.setParagraph() };
+  },
   renderHTML({ node, HTMLAttributes }) {
     const levels = this.options.levels as number[];
     const level = levels.includes(node.attrs.level) ? node.attrs.level : levels[0];
