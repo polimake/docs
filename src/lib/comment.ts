@@ -1,4 +1,4 @@
-import { Node, mergeAttributes } from "@tiptap/core";
+import { Node, mergeAttributes, type KeyboardShortcutCommand } from "@tiptap/core";
 import { startOf } from "./markdown";
 
 const COMMENT = /^<!--[\s\S]*?-->[ \t]*(?:\n|$)/;
@@ -11,6 +11,8 @@ export const HtmlComment = Node.create({
   name: "htmlComment",
   group: "block",
   atom: true,
+  // Elegida, lo siguiente que se teclea la sustituía.
+  selectable: false,
   addAttributes: () => ({ text: { default: "", rendered: false } }),
   parseHTML: () => [{ tag: "div[data-html-comment]", getAttrs: (el) => ({ text: el.textContent ?? "" }) }],
   renderHTML: ({ node, HTMLAttributes }) => [
@@ -22,6 +24,20 @@ export const HtmlComment = Node.create({
     String(node.attrs.text),
   ],
   renderText: () => "",
+  // Retroceso justo debajo, o Supr justo encima, tampoco se la llevan: como mucho, la línea vacía de al lado.
+  addKeyboardShortcuts() {
+    const beside = (side: "nodeBefore" | "nodeAfter"): KeyboardShortcutCommand => ({ editor }) => {
+      const { doc, selection } = editor.state;
+      const { $from, empty } = selection;
+      const size = $from.parent.content.size;
+      if (!empty || !$from.parent.isTextblock || $from.parentOffset !== (side === "nodeBefore" ? 0 : size)) return false;
+      const edge = side === "nodeBefore" ? $from.before() : $from.after();
+      if (doc.resolve(edge)[side]?.type !== this.type) return false;
+      return size > 0 || editor.commands.deleteNode($from.parent.type);
+    };
+    const [back, forward] = [beside("nodeBefore"), beside("nodeAfter")];
+    return { Backspace: back, "Mod-Backspace": back, "Shift-Backspace": back, Delete: forward, "Mod-Delete": forward };
+  },
   markdownTokenName: "htmlComment",
   markdownTokenizer: {
     name: "htmlComment",

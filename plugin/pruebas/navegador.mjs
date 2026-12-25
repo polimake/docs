@@ -175,6 +175,30 @@ else {
       await pagina.evaluate(() => nucleo.cerrar());
       assert.equal(await pagina.evaluate(() => nucleo.texto("raya")), "Antes.\n\nDespués.\n");
     }),
+    probar("una nota de HTML no se borra al teclear tras pincharla, ni con Retroceso o Supr al lado", "", async ({ pagina, marco, hoja, foto }) => {
+      const md = "Antes.\n\n<!-- nota -->\n\nDespués.\n";
+      await hoja.getByText("Escribe aquí").waitFor();
+      const queda = async (hacer, espera) => {
+        await pagina.evaluate((md) => (nucleo.poner("nota", md), nucleo.abrir("nota", "nota.md")), md);
+        await hoja.getByText("Después.").waitFor();
+        await hacer();
+        await pagina.evaluate(() => nucleo.cerrar());
+        assert.equal(await pagina.evaluate(() => nucleo.texto("nota")), espera);
+      };
+      const teclas = async (...cuales) => { for (const t of cuales) await pagina.keyboard.press(t); };
+      await queda(async () => {
+        await hoja.locator("[data-html-comment]").click({ position: { x: 20, y: 6 } });
+        await pagina.waitForTimeout(300);
+        assert.equal(await marco.getByRole("button", { name: "Negrita" }).count(), 0);
+        await foto("nota-html");
+        await teclas("x");
+      }, md.replace("Después", "xDespués"));
+      await queda(async () => (await hoja.getByText("Después.").click(), await teclas("Home", "Backspace", "Control+Backspace")), md);
+      await queda(async () => (await hoja.getByText("Antes.").click(), await teclas("End", "Delete", "Control+Delete")), md);
+      // La línea vacía de al lado sí se va.
+      await queda(async () => (await hoja.getByText("Después.").click({ clickCount: 3 }), await teclas("Backspace", "Backspace")), "Antes.\n\n<!-- nota -->\n");
+      await queda(async () => (await hoja.getByText("Antes.").click({ clickCount: 3 }), await teclas("Backspace", "Delete")), "<!-- nota -->\n\nDespués.\n");
+    }),
     probar("lo pegado de Word entra con sus listas", "", async (p) => {
       await escribir(p, "");
       await p.pagina.keyboard.press("Enter");
