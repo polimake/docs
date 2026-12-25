@@ -1,5 +1,5 @@
 import type * as React from "react";
-import { Extension, Node, mergeAttributes, type Editor, type NodeConfig } from "@tiptap/core";
+import { Extension, Node, mergeAttributes, type Editor, type MarkdownTokenizer, type NodeConfig } from "@tiptap/core";
 import { ReactNodeViewRenderer, type ReactNodeViewProps } from "@tiptap/react";
 import { TextSelection } from "@tiptap/pm/state";
 import { CalloutView, ToggleView } from "../ui/blockViews";
@@ -9,6 +9,10 @@ import { CalloutView, ToggleView } from "../ui/blockViews";
  * desplegable. Los dos envuelven bloques (se ponen con `wrapIn(nombre)`);
  * Retroceso al principio del primero los deshace (el contenido se queda, sin
  * envoltorio).
+ *
+ * El Markdown no los tiene. Se escriben como en GitHub, que otros programas también
+ * entienden: `> [!NOTE]` y `<details>`. Si no, al volver a abrirlo serían una cita y
+ * texto suelto.
  */
 
 /** Retroceso al principio del primer bloque de `name`: sacarlo del envoltorio. */
@@ -39,22 +43,32 @@ const wrapper = (name: string, content: string, view: React.ComponentType<ReactN
     addNodeView: () => ReactNodeViewRenderer(view),
   }) satisfies NodeConfig;
 
+/** Lee del Markdown el envoltorio `name`, que empieza por `opening`: su título, si tiene, y lo de dentro. */
+const tokenizer = (
+  name: string,
+  opening: string,
+  read: (src: string) => { raw: string; title?: string; inside: string } | undefined
+): MarkdownTokenizer => ({
+  name,
+  level: "block",
+  start: (src) => (src.startsWith(opening) ? 0 : src.indexOf(`\n${opening}`) + 1 || -1),
+  tokenize: (src, _tokens, lexer) => {
+    const found = read(src);
+    return found && { type: name, raw: found.raw, title: lexer.inlineTokens(found.title ?? ""), tokens: lexer.blockTokens(found.inside) };
+  },
+});
+
 export const Callout = Node.create({
   ...wrapper("callout", "block+", CalloutView),
   addKeyboardShortcuts() {
     return { Backspace: ({ editor }) => unwrapAtStart(editor, this.name) };
   },
-  // Como cita: el Markdown no tiene notas destacadas.
-  renderMarkdown: (node, h) =>
-    (node.content ?? [])
-      .map((child) =>
-        h
-          .renderChildren([child])
-          .split("\n")
-          .map((line) => (line.trim() ? `> ${line}` : ">"))
-          .join("\n")
-      )
-      .join("\n>\n"),
+  markdownTokenizer: tokenizer("callout", "> [!NOTE]", (src) => {
+    const [raw, lines] = /^> \[!NOTE\]\n((?:>.*(?:\n|$))+)/.exec(src) ?? [];
+    return raw && lines ? { raw, inside: lines.replace(/^> ?/gm, "") } : undefined;
+  }),
+  parseMarkdown: (token, h) => h.createNode("callout", {}, h.parseChildren(token.tokens ?? [])),
+  renderMarkdown: (node, h) => `[!NOTE]\n${h.renderChildren(node.content ?? [], "\n\n")}`.replace(/^(?=.)/gm, "> ").replace(/^$/gm, ">"),
 });
 
 export const Toggle = Node.create({
@@ -79,8 +93,21 @@ export const Toggle = Node.create({
       },
     };
   },
-  // El título y luego lo de dentro, como texto normal.
-  renderMarkdown: (node, h) => h.renderChildren(node.content ?? [], "\n\n"),
+  markdownTokenizer: tokenizer("toggle", "<details>", (src) => {
+    const [opening, title] = /^<details>\n<summary>(.*)<\/summary>\n\n/.exec(src) ?? [];
+    if (!opening) return undefined;
+    // El cierre es el suyo, no el de uno que lleve dentro.
+    let depth = 0;
+    for (const tag of src.matchAll(/^<(\/?)details>$/gm)) {
+      depth += tag[1] ? -1 : 1;
+      if (!depth) return { raw: src.slice(0, tag.index + tag[0].length), title, inside: src.slice(opening.length, tag.index) };
+    }
+    return undefined;
+  }),
+  parseMarkdown: (token, h) =>
+    h.createNode("toggle", {}, [h.createNode("paragraph", {}, h.parseInline(token.title)), ...h.parseChildren(token.tokens ?? [])]),
+  renderMarkdown: ({ content: [title, ...inside] = [] }, h) =>
+    [`<details>\n<summary>${h.renderChildren(title?.content ?? []).replace(/\s*\n\s*/g, " ")}</summary>`, ...inside.map((child) => h.renderChildren([child])), "</details>"].join("\n\n"),
 });
 
 /**

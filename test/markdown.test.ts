@@ -138,6 +138,23 @@ describe("Markdown de ida y vuelta", () => {
     expect(idaYVuelta(md)).toBe(md);
   });
 
+  it.each([
+    ["una nota destacada", "> [!NOTE]\n> Una **nota**\n>\n> - a\n> - b\n\nFin\n", "callout"],
+    ["un desplegable", "Antes\n\n<details>\n<summary>El *título*</summary>\n\nDentro\n\n- a\n\n</details>\n\nFin\n", "toggle"],
+    ["un desplegable sin nada dentro", "<details>\n<summary>Título</summary>\n\n</details>\n", "toggle"],
+    ["uno dentro de otro", "<details>\n<summary>A</summary>\n\n<details>\n<summary>B</summary>\n\n> [!NOTE]\n> b\n\n</details>\n\na\n\n</details>\n", "toggle"],
+  ])("%s lo sigue siendo al volver a abrirlo", (_caso, md, type) => {
+    expect(markdownToDoc(md).map((block) => block.type)).toContain(type);
+    expect(idaYVuelta(md)).toBe(md);
+  });
+
+  it("una nota o una cita vacías se abren con un párrafo donde escribir", () => {
+    for (const type of ["callout", "blockquote"]) {
+      const doc = [{ type, content: [{ type: "paragraph" }] }];
+      expect(markdownToDoc(docToMarkdown(doc))).toEqual(doc);
+    }
+  });
+
   it("tidyMarkdown: un salto de línea al final, o nada", () => {
     expect(tidyMarkdown("\n\nA\n\n\n\nB\n\n")).toBe("A\n\nB\n");
     expect(tidyMarkdown("&nbsp;\n\n")).toBe("");

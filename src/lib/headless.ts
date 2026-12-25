@@ -63,7 +63,7 @@ function wrapLooseInline(blocks: JSONContent[]): BlockDoc {
     else {
       flush();
       const holdsBlocks = !type.isTextblock && !type.isLeaf && block.content;
-      out.push(holdsBlocks ? { ...block, content: wrapLooseInline(block.content!) } : block);
+      out.push(holdsBlocks ? { ...block, content: docOf(wrapLooseInline(block.content!)).content } : block);
     }
   }
   flush();
