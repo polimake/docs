@@ -22,9 +22,10 @@ function markdownDe(editor: BlockEditorHandle): string {
   return markdown;
 }
 
-const Aviso = ({ children, ...resto }: React.ComponentProps<"div">) => (
+const Aviso = ({ texto, children, ...resto }: React.ComponentProps<"div"> & { texto: string }) => (
   <div className="flex shrink-0 flex-wrap items-center gap-2 bg-muted px-4 py-2 text-sm" {...resto}>
-    {children}
+    <span className="grow basis-64">{texto}</span>
+    <div className="ml-auto flex flex-wrap justify-end gap-2">{children}</div>
   </div>
 );
 
@@ -75,29 +76,20 @@ function Documento({ sesion, idioma }: { sesion: Sesion; idioma: Idioma }) {
         </span>
       </header>
       {vista.recuperado && guardado !== "conflicto" ? (
-        <Aviso role="status">
-          <span className="mr-auto">{t.recuperado}</span>
+        <Aviso role="status" texto={t.recuperado}>
           <Button size="sm" variant="outline" onClick={() => sesion.vistoLoRecuperado()}>
             {t.entendido}
           </Button>
         </Aviso>
       ) : null}
       {soloLectura ? (
-        <Aviso>
-          <span className="mr-auto">{t[soloLectura]}</span>
-          {soloLectura === "fichero" ? copia : null}
-        </Aviso>
+        <Aviso texto={t[soloLectura]}>{soloLectura === "fichero" ? copia : null}</Aviso>
       ) : null}
       {vista.copiaFallida ? (
-        <Aviso role="alert">
-          <span className="mr-auto">{t.copiaFallida}</span>
-        </Aviso>
+        <Aviso role="alert" texto={t.copiaFallida} />
       ) : null}
       {guardado === "error" && !soloLectura ? (
-        <Aviso role="alert">
-          <span className="mr-auto">
-            {t.porque[vista.motivo as keyof typeof t.porque] ?? t.error}. {t.tuTextoSigue}
-          </span>
+        <Aviso role="alert" texto={`${t.porque[vista.motivo as keyof typeof t.porque] ?? t.error}. ${t.tuTextoSigue}`}>
           {copia}
           <Button size="sm" onClick={() => void sesion.guardarYa()}>
             {t.reintentar}
@@ -105,8 +97,7 @@ function Documento({ sesion, idioma }: { sesion: Sesion; idioma: Idioma }) {
         </Aviso>
       ) : null}
       {guardado === "conflicto" ? (
-        <Aviso role="alert">
-          <span className="mr-auto">{t.avisoDeConflicto}</span>
+        <Aviso role="alert" texto={t.avisoDeConflicto}>
           {copia}
           <Button size="sm" variant="outline" title={t.recargarDetalle} onClick={() => void sesion.recargar()}>
             {t.recargar}
