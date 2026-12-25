@@ -78,8 +78,8 @@ const sinPegar: NonNullable<DocsMedia["usePaste"]> = () => {};
 
 export interface BlockEditorProps {
   /**
-   * Documento inicial, y lo demás que solo cuenta al nacer el editor (los
-   * textos): el anfitrión re-monta con `key` para re-sembrar.
+   * Documento inicial. Solo cuenta al nacer el editor: el anfitrión re-monta
+   * con `key` para re-sembrar.
    */
   initialValue?: BlockDoc;
   /** Cambió el contenido (no la selección). */
@@ -174,13 +174,15 @@ function Editor({
   onChangeRef.current = onChange;
   const onOpenLinkRef = React.useRef(onOpenLink);
   onOpenLinkRef.current = onOpenLink;
+  const labelRef = React.useRef(label);
+  labelRef.current = label;
 
   // Una vez por editor. Con las MISMAS opciones en cada pintado `useEditor` no
   // vuelve a configurar la vista (compara por identidad).
   const [options] = React.useState(() => ({
     extensions: [
       ...buildBlockEditorExtensions({
-        placeholder: label,
+        placeholder: () => labelRef.current,
         taskLabel: t("blockEditor.completeTask"),
       }),
       // Solo pintan: los conversores sin editor no los necesitan.
@@ -209,6 +211,13 @@ function Editor({
   React.useEffect(() => {
     if (editor && editor.isEditable === readOnly) editor.setEditable(!readOnly);
   }, [editor, readOnly]);
+
+  // Al cambiar de idioma cambia la guía: se repinta sin tocar el documento.
+  React.useEffect(() => {
+    if (!editor) return;
+    editor.view.dom.ariaLabel = label;
+    editor.view.dispatch(editor.state.tr);
+  }, [editor, label]);
 
   const [searching, setSearching] = React.useState(false);
   const openSearch = React.useCallback(() => {

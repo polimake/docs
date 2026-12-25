@@ -590,6 +590,14 @@ else {
       await marco.getByText("Saved", { exact: true }).waitFor();
       await marco.getByRole("button", { name: "Insert block" }).waitFor();
       assert.equal(await pagina.frames()[1].evaluate(() => document.documentElement.className), "dark");
+      // También la guía de uno vacío que ya estaba abierto.
+      await pagina.evaluate(() => (nucleo.poner("vacio", ""), nucleo.abrir("vacio", "vacio.md")));
+      const guia = hoja.locator("[data-placeholder]");
+      const dice = async (t) => { await guia.and(marco.locator(`[data-placeholder^="${t}"]`)).waitFor(); assert.match(await hoja.getAttribute("aria-label"), new RegExp(`^${t}`)); };
+      await dice("Write");
+      await pagina.evaluate(() => nucleo.avisar("alCambiarPreferencias", { tema: "claro", idioma: "es" }));
+      await dice("Escribe");
+      assert.equal(await pagina.evaluate(() => nucleo.pidio("documento.sucio").length), 0);
     }),
     probar("la barra de depuración no va dentro del plugin", "", async ({ marco, hoja }) => {
       await hoja.getByText("Escribe aquí").waitFor();

@@ -120,7 +120,8 @@ export function buildBlockEditorExtensions({
   placeholder,
   taskLabel,
 }: {
-  placeholder: string;
+  /** Con una función, se mira cada vez que se pinta. */
+  placeholder: string | (() => string);
   /** Nombre accesible de la casilla de una tarea. */
   taskLabel: string;
 }): AnyExtension[] {
