@@ -85,11 +85,13 @@ export function Outline({
     const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     dom.scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" });
     dom.style.scrollMarginTop = "";
+    // Lo que se teclee después va ahí.
+    editor.chain().setTextSelection(editor.view.posAtDOM(dom, 0)).focus(null, { scrollIntoView: false }).run();
   };
 
   return (
     <nav aria-label={t("blockEditor.outline")} className="group/outline pointer-events-auto absolute right-3 top-20">
-      <div aria-hidden className="flex max-h-72 flex-col items-end gap-2 overflow-hidden py-2 pl-4 transition-opacity duration-200 group-focus-within/outline:opacity-0 group-hover/outline:opacity-0">
+      <div aria-hidden className="flex max-h-72 flex-col items-end gap-2 overflow-hidden py-2 pl-4 transition-opacity duration-200 group-has-focus-visible/outline:opacity-0 group-hover/outline:opacity-0">
         {headings.map((h, i) => (
           <span
             key={h.index}
@@ -98,7 +100,7 @@ export function Outline({
           />
         ))}
       </div>
-      <ul className="invisible absolute right-0 top-0 m-0 max-h-[60vh] w-60 list-none overflow-y-auto rounded-card border border-border bg-popover p-1.5 opacity-0 shadow-md transition-opacity duration-200 group-focus-within/outline:visible group-focus-within/outline:opacity-100 group-hover/outline:visible group-hover/outline:opacity-100">
+      <ul className="pointer-events-none absolute right-0 top-0 m-0 max-h-[60vh] w-60 list-none overflow-y-auto rounded-card border border-border bg-popover p-1.5 opacity-0 shadow-md transition-opacity duration-200 group-has-focus-visible/outline:pointer-events-auto group-has-focus-visible/outline:opacity-100 group-hover/outline:pointer-events-auto group-hover/outline:opacity-100">
         {headings.map((h, i) => (
           <li key={h.index}>
             <button

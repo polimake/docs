@@ -547,7 +547,22 @@ else {
       await pagina.waitForTimeout(600);
       const y = (await hoja.getByRole("heading", { name: "Título 8" }).boundingBox()).y;
       assert.ok(y > 20 && y < 120, `queda en ${y}`);
+      // Al quitar el ratón se pliega; con el teclado se abre.
+      await pagina.mouse.move(300, 400);
+      const opacidad = () => indice.getByRole("list").evaluate((e) => getComputedStyle(e).opacity);
+      await pagina.waitForTimeout(400);
+      assert.equal(await opacidad(), "0");
+      const octavo = indice.getByRole("button", { name: "Título 8" });
+      for (let i = 0; i < 30 && !(await octavo.evaluate((e) => e === document.activeElement)); i++) await pagina.keyboard.press("Tab");
+      await pagina.waitForTimeout(400);
+      assert.equal(await opacidad(), "1");
+      await pagina.keyboard.press("Enter");
+      await pagina.waitForTimeout(400);
+      assert.equal(await opacidad(), "0");
       assert.equal(await pagina.evaluate(() => nucleo.pidio("documento.guardar").length), 0);
+      // Y se escribe ahí.
+      await pagina.keyboard.type("Nuevo ");
+      await hoja.getByRole("heading", { name: "Nuevo Título 8" }).waitFor();
     }),
     probar("código con colores, y se elige el lenguaje", "", async ({ pagina, marco, hoja, foto }) => {
       await hoja.getByText("Escribe aquí").waitFor();
