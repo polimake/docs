@@ -28,8 +28,9 @@ export function outsideCode(text: string, change: (part: string) => string): str
   return out + change(part);
 }
 
-// Lo escapado y el código en línea se saltan; el resto, `[texto](dirección)`.
-const LINK = /\\.|(`+)(?!`)[\s\S]*?[^`]\1(?!`)|\[((?:\\.|[^\]\\\n])+)\]\(([^\s()<>]+)\)/g;
+// Lo escapado y el código en línea se saltan; el resto, `[texto](dirección)`. El texto
+// no pasa de otro `[`: si no, una línea de miles de ellos tardaba segundos.
+const LINK = /\\.|(`+)(?!`)[\s\S]*?[^`]\1(?!`)|\[((?:\\.|[^[\]\\\n])+)\]\(([^\s()<>]+)\)/g;
 
 /**
  * Un enlace cuyo texto es su propia dirección, como se escribe a mano: la dirección

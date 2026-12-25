@@ -23,8 +23,9 @@ function build() {
 let built: ReturnType<typeof build> | undefined;
 const headless = () => (built ??= build());
 
-// La dirección admite un nivel de paréntesis, como en Markdown: `(a(b)c)`.
-const IMAGE = /!\[([^\]\n]*)\]\(\s*<?([^\s()<>]*(?:\([^\s()]*\)[^\s()<>]*)*)>?(?:\s+"[^"]*")?\s*\)/g;
+// La dirección admite un nivel de paréntesis, como en Markdown: `(a(b)c)`. El texto no
+// pasa de otro `[`, como en `LINK`.
+const IMAGE = /!\[((?:\\.|[^[\]\\\n])*)\]\(\s*<?([^\s()<>]*(?:\([^\s()]*\)[^\s()<>]*)*)>?(?:\s+"[^"]*")?\s*\)/g;
 
 /**
  * Las imágenes del Markdown, que el catálogo de Docs no tiene, pasan a un enlace a

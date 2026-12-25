@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { EMPTY_DOC, docOf, docToMarkdown, markdownToDoc } from "../src/headless";
-import { tidyMarkdown } from "../src/lib/markdown";
+import { bareLinks, tidyMarkdown } from "../src/lib/markdown";
 
 /** Lo que hace el escritorio: abrir el `.md` en el editor y guardarlo. */
 const idaYVuelta = (md: string) => docToMarkdown(markdownToDoc(md));
@@ -104,6 +104,24 @@ describe("Markdown de ida y vuelta", () => {
     expect(JSON.stringify(doc)).toContain("[ ] ");
     expect(JSON.stringify(doc)).toContain("[x] ");
     expect(markdownToDoc(docToMarkdown(doc))).toEqual(doc);
+  });
+
+  it("un `[` o un `![` sin cerrar no se lleva el enlace o la imagen de detrás", () => {
+    expect(bareLinks("[nota [https://x.test](https://x.test)")).toBe("[nota https://x.test");
+    expect(idaYVuelta("![uno ![dos](https://x.test/a.png)\n")).toBe("!\\[uno [dos](https://x.test/a.png)\n");
+    // Con el suyo escapado, el texto sigue entero.
+    expect(idaYVuelta("![a \\[b\\]](https://x.test/a.png)\n")).toBe("[a \\[b\\]](https://x.test/a.png)\n");
+  });
+
+  it("una línea de miles de `[` no lo deja parado", () => {
+    const antes = performance.now();
+    bareLinks("[".repeat(80_000));
+    expect(performance.now() - antes).toBeLessThan(1000);
+  });
+
+  it("una dirección larguísima sola se queda como estaba", () => {
+    const md = `https://x.test/${"a".repeat(3000)}\n`;
+    expect(idaYVuelta(md)).toBe(md);
   });
 
   it("tidyMarkdown: un salto de línea al final, o nada", () => {
