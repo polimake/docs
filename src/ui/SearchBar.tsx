@@ -12,6 +12,8 @@ import { useTextos } from "../textos";
 export function SearchBar({ editor, editable, onClose }: { editor: Editor; editable: boolean; onClose: () => void }) {
   const { t } = useTextos();
   const inputRef = React.useRef<HTMLInputElement>(null);
+  // Lo último ha sido reemplazar, y no teclear en una caja: Ctrl+Z es del documento.
+  const replaced = React.useRef(false);
   // Desde dónde se busca: donde estaba el cursor al abrir.
   const [near] = React.useState(() => editor.state.selection.from);
   const [query, setQuery] = React.useState(() => {
@@ -44,13 +46,25 @@ export function SearchBar({ editor, editable, onClose }: { editor: Editor; edita
       event.preventDefault();
       event.stopPropagation();
       close();
+    } else if (replaced.current && (event.ctrlKey || event.metaKey) && /^[zy]$/i.test(event.key)) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.shiftKey || event.key.toLowerCase() === "y") editor.commands.redo();
+      else editor.commands.undo();
     }
+  };
+  const replace = (all: boolean) => {
+    replaceMatches(editor, replacement, all);
+    replaced.current = true;
+    // Sin resultados los botones se apagan, y uno apagado deja las teclas sin dueño.
+    if (!searchStateOf(editor.state).matches.length) inputRef.current?.focus();
   };
 
   return (
     <div
       role="search"
       onKeyDown={onKeyDown}
+      onInput={() => (replaced.current = false)}
       className="pointer-events-auto absolute right-3 top-3 flex w-80 max-w-[calc(100%-1.5rem)] flex-col gap-2 rounded-card border border-border bg-popover p-2 text-popover-foreground shadow-md"
     >
       <div className="flex items-center gap-1">
@@ -93,13 +107,13 @@ export function SearchBar({ editor, editable, onClose }: { editor: Editor; edita
             onKeyDown={(event) => {
               if (event.key !== "Enter") return;
               event.preventDefault();
-              replaceMatches(editor, replacement, false);
+              replace(false);
             }}
           />
-          <Button size="sm" variant="ghost" disabled={!total} onClick={() => replaceMatches(editor, replacement, false)}>
+          <Button size="sm" variant="ghost" disabled={!total} onClick={() => replace(false)}>
             {t("blockEditor.search.replace")}
           </Button>
-          <Button size="sm" variant="ghost" disabled={!total} onClick={() => replaceMatches(editor, replacement, true)}>
+          <Button size="sm" variant="ghost" disabled={!total} onClick={() => replace(true)}>
             {t("blockEditor.search.replaceAll")}
           </Button>
         </div>

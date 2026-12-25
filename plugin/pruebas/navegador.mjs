@@ -447,7 +447,13 @@ else {
       await marco.getByRole("textbox", { name: "Reemplazar por" }).fill("tro");
       await marco.getByRole("button", { name: "Todos" }).click();
       await dice("Nada");
-      await buscar.press("Escape");
+      // Ctrl+Z devuelve el texto, no vacía la caja.
+      await pagina.keyboard.press("Control+z");
+      await dice("1 de 2");
+      await pagina.keyboard.press("Control+y");
+      await dice("Nada");
+      assert.equal(await marco.getByRole("textbox", { name: "Reemplazar por" }).inputValue(), "tro");
+      await pagina.keyboard.press("Escape");
       assert.equal(await marco.getByRole("search").count(), 0);
       await pagina.evaluate(() => nucleo.cerrar());
       assert.equal(await texto(), EJEMPLO.replace("Documento", "trocumento").replace("* dos", "* tros"));
