@@ -10,6 +10,7 @@ import type { BlockHost } from "./lib/catalogue";
 import { EMPTY_DOC, docOf, type BlockDoc } from "./lib/doc";
 import { CodeColors } from "./lib/codeColors";
 import { buildBlockEditorExtensions } from "./lib/extensions";
+import { wordLists } from "./lib/lists";
 import { tidyMarkdown } from "./lib/markdown";
 import { buildMmMediaNode } from "./lib/mmMedia";
 import { Search } from "./lib/search";
@@ -189,6 +190,7 @@ function Editor({
     content: docOf(initialValue),
     editorProps: {
       attributes: { "aria-label": label, class: "outline-none" },
+      transformPastedHTML: wordLists,
       handleDOMEvents: { click: (view: EditorView, event: MouseEvent) => openLinkOnClick(view, event, onOpenLinkRef.current) },
       // Con Ctrl/Cmd no se elige el párrafo entero: lo siguiente que se teclee lo sustituiría.
       handleClick: (_view: EditorView, _pos: number, event: MouseEvent) => event.ctrlKey || event.metaKey,

@@ -50,3 +50,36 @@ export const StudioOrderedList = OrderedList.extend({
     };
   },
 });
+
+/**
+ * Word no pega sus listas como listas: cada elemento es un párrafo con la viñeta o el
+ * número escritos delante, y el nivel en el estilo (`mso-list:l0 level2 lfo1`). Aquí se
+ * hacen listas.
+ */
+export function wordLists(html: string): string {
+  if (!html.includes("mso-list")) return html;
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  // Las que siguen abiertas, de fuera adentro.
+  let open: { level: number; list: HTMLElement }[] = [];
+  for (const p of doc.querySelectorAll('p[style*="mso-list"]')) {
+    if (p.previousElementSibling !== open[0]?.list) open = [];
+    const level = Number(/level(\d)/.exec(p.getAttribute("style")!)?.[1] ?? 1);
+    const mark = p.querySelector('[style*="mso-list:Ignore"]');
+    const [, number] = /^\W*(\w+)[.)]/.exec(mark?.textContent ?? "") ?? [];
+    mark?.remove();
+    const tag = number ? "ol" : "ul";
+    while (open.length && (open.at(-1)!.level > level || (open.at(-1)!.level === level && open.at(-1)!.list.localName !== tag))) open.pop();
+    if (open.at(-1)?.level !== level) {
+      const list = doc.createElement(tag);
+      // Una que sigue tras un párrafo no vuelve a empezar por el 1.
+      if (Number(number) > 1) list.setAttribute("start", number!);
+      if (open.length) open.at(-1)!.list.lastElementChild!.append(list);
+      else p.before(list);
+      open.push({ level, list });
+    }
+    const item = doc.createElement("li");
+    open.at(-1)!.list.append(item);
+    item.append(p);
+  }
+  return doc.body.innerHTML;
+}

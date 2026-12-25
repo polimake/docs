@@ -161,6 +161,18 @@ else {
       await p.pagina.evaluate(() => nucleo.cerrar());
       assert.equal((await p.texto()).split("Escribe aquí").length - 1, 2);
     }),
+    probar("lo pegado de Word entra con sus listas", "", async (p) => {
+      await escribir(p, "");
+      await p.pagina.keyboard.press("Enter");
+      const uno = (texto) => `<p class=MsoListParagraph style='mso-list:l0 level1 lfo1'><span style='mso-list:Ignore'>·&nbsp;&nbsp;</span>${texto}</p>`;
+      await p.hoja.evaluate((e, html) => {
+        const datos = new DataTransfer();
+        datos.setData("text/html", html);
+        e.dispatchEvent(new ClipboardEvent("paste", { clipboardData: datos, bubbles: true, cancelable: true }));
+      }, uno("Pan") + uno("Vino"));
+      await p.pagina.evaluate(() => nucleo.cerrar());
+      assert.match(await p.texto(), /\n[*-] Pan\n[*-] Vino\n/);
+    }),
     probar("arrastrar un bloque por su asa", "", async ({ pagina, marco, hoja, texto, foto }) => {
       const opacidades = () => hoja.evaluate((e) => {
         const raiz = e.closest(".ProseMirror") ?? e.querySelector(".ProseMirror");
