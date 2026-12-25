@@ -187,6 +187,26 @@ else {
       await p.pagina.evaluate(() => nucleo.cerrar());
       assert.match(await p.texto(), /\n[*-] Pan\n[*-] Vino\n/);
     }),
+    probar("una foto pegada o soltada: dice que aquí todavía no se puede", "", async ({ pagina, marco, hoja, texto, foto }) => {
+      await hoja.getByText("Escribe aquí").click();
+      const aviso = marco.getByText("Aquí todavía no se pueden poner fotos ni otros archivos.");
+      for (const tipo of ["paste", "drop"]) {
+        await hoja.evaluate((e, tipo) => {
+          const datos = new DataTransfer();
+          datos.items.add(new File(["…"], "plato.jpg", { type: "image/jpeg" }));
+          const caja = e.getBoundingClientRect();
+          const donde = { bubbles: true, cancelable: true, clientX: caja.left + 200, clientY: caja.bottom + 60 };
+          if (tipo === "paste") e.dispatchEvent(new ClipboardEvent(tipo, { clipboardData: datos, ...donde }));
+          // Debajo del texto, donde la hoja sigue en blanco.
+          else document.elementFromPoint(donde.clientX, donde.clientY).dispatchEvent(new DragEvent(tipo, { dataTransfer: datos, ...donde }));
+        }, tipo);
+        await aviso.waitFor();
+        await foto("foto-no-entra");
+        await aviso.waitFor({ state: "detached" });
+      }
+      await pagina.evaluate(() => nucleo.cerrar());
+      assert.equal(await texto(), EJEMPLO);
+    }),
     probar("arrastrar un bloque por su asa", "", async ({ pagina, marco, hoja, texto, foto }) => {
       const opacidades = () => hoja.evaluate((e) => {
         const raiz = e.closest(".ProseMirror") ?? e.querySelector(".ProseMirror");

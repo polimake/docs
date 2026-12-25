@@ -54,6 +54,10 @@ const es = {
     replace: "Reemplazar",
     remove: "Quitar bloque",
     loadError: "No se pudo cargar el archivo",
+    adding: "Poniendo la foto…",
+    addFailed: "No se pudo poner la foto. Prueba otra vez.",
+    noFiles: "Aquí todavía no se pueden poner fotos ni otros archivos.",
+    onlyPhotos: "Aquí solo se pueden poner fotos.",
   },
   link: {
     title: "Insertar enlace",
@@ -144,6 +148,10 @@ const en: Textos = {
     replace: "Replace",
     remove: "Remove block",
     loadError: "Could not load the file",
+    adding: "Adding the photo…",
+    addFailed: "Could not add the photo. Try again.",
+    noFiles: "Photos and other files cannot be added here yet.",
+    onlyPhotos: "Only photos can be added here.",
   },
   link: {
     title: "Insert link",

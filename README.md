@@ -65,12 +65,14 @@ interface DocsMedia {
                     onPick(file: DocsMediaFile): void; onClose(): void }): ReactNode;
   usePaste?(p: { enabled: boolean; within: RefObject<HTMLElement | null>;
                  onNotice(n: string | null): void; onFiles(files: DocsMediaFile[]): void }): void; // hook
+  upload?(photo: File): Promise<DocsMediaFile | string>; // una foto pegada o soltada; si no se puede, por qué
   resolveUrl?(url: string): string;
 }
 ```
 
 Sin `media` el catálogo no ofrece fotos ni vídeos; los bloques que ya haya se
-siguen viendo (sus URLs se sanean: solo http/https).
+siguen viendo (sus URLs se sanean: solo http/https). Sin `upload`, al pegar o soltar una
+foto se dice que todavía no se puede.
 
 ### Textos
 

@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import type { JSONContent } from "@tiptap/core";
+import type { Transaction } from "@tiptap/pm/state";
 import { EditorContent, useEditor } from "@tiptap/react";
 import type { EditorView } from "@tiptap/pm/view";
 import { StudioBlockEditorSurface } from "@polimake/ui";
@@ -70,6 +72,11 @@ export interface DocsMedia {
     onNotice: (notice: string | null) => void;
     onFiles: (files: DocsMediaFile[]) => void;
   }) => void;
+  /**
+   * Guarda una foto de este equipo, pegada o soltada en el documento, y da su ficha (con `previewUrl`
+   * absoluta). Si no puede, el motivo ya escrito para la persona. Sin él, se dice que aquí no entran.
+   */
+  upload?: (photo: File) => Promise<DocsMediaFile | string>;
   /** Una URL de vista previa de la biblioteca a URL servible (por defecto, tal cual). */
   resolveUrl?: (url: string) => string;
 }
@@ -121,6 +128,9 @@ function mediaNodeOf(file: DocsMediaFile, resolveUrl: (url: string) => string = 
     height: file.height ?? null,
   });
 }
+
+/** Los ficheros que trae un pegado o algo soltado. Si trae también texto (Word manda además una foto de él), vale el texto. */
+const filesOf = (data: DataTransfer | null) => (data && !data.getData("text/plain") ? [...data.files] : []);
 
 /**
  * Los enlaces se abren con Ctrl/Cmd+clic (o clic en solo lectura); un clic
@@ -176,6 +186,7 @@ function Editor({
   onOpenLinkRef.current = onOpenLink;
   const labelRef = React.useRef(label);
   labelRef.current = label;
+  const addFilesRef = React.useRef((_files: File[], _pos: number): boolean => false);
 
   // Una vez por editor. Con las MISMAS opciones en cada pintado `useEditor` no
   // vuelve a configurar la vista (compara por identidad).
@@ -193,6 +204,8 @@ function Editor({
     editorProps: {
       attributes: { "aria-label": label, class: "outline-none" },
       transformPastedHTML: wordLists,
+      handlePaste: (view: EditorView, event: ClipboardEvent) =>
+        addFilesRef.current(filesOf(event.clipboardData), view.state.selection.to),
       handleDOMEvents: { click: (view: EditorView, event: MouseEvent) => openLinkOnClick(view, event, onOpenLinkRef.current) },
       // Con Ctrl/Cmd no se elige el párrafo entero: lo siguiente que se teclee lo sustituiría.
       handleClick: (_view: EditorView, _pos: number, event: MouseEvent) => event.ctrlKey || event.metaKey,
@@ -260,6 +273,28 @@ function Editor({
     });
   }, [editor, openSearch]);
 
+  // Ficheros soltados en cualquier sitio de la hoja: donde se sueltan, o al final si es fuera del texto.
+  React.useEffect(() => {
+    const container = containerRef.current;
+    if (!container || !editor || readOnly) return;
+    const onDrag = (event: DragEvent) => {
+      const { view, state } = editor;
+      if (view.dragging || !event.dataTransfer?.types.includes("Files")) return;
+      if (event.type === "drop") {
+        const at = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? state.doc.content.size;
+        if (!addFilesRef.current(filesOf(event.dataTransfer), at)) return;
+      }
+      event.preventDefault();
+    };
+    container.addEventListener("dragover", onDrag);
+    // Antes que el editor, que así no lo toca: de una foto de una web solo se quedaría con el hueco.
+    container.addEventListener("drop", onDrag, true);
+    return () => {
+      container.removeEventListener("dragover", onDrag);
+      container.removeEventListener("drop", onDrag, true);
+    };
+  }, [editor, readOnly]);
+
   const [pickerKind, setPickerKind] = React.useState<"image" | "video" | null>(null);
   const requestMediaInsert = React.useCallback(
     (kind: "image" | "video") => {
@@ -274,14 +309,21 @@ function Editor({
     [hasMedia, requestMediaInsert]
   );
 
+  const [notice, setNotice] = React.useState<string | null>(null);
+  const adding = t("blockEditor.media.adding");
+  React.useEffect(() => {
+    if (!notice || notice === adding) return;
+    const timer = setTimeout(() => setNotice(null), 8000);
+    return () => clearTimeout(timer);
+  }, [notice, adding]);
+
   // Pegar fichas copiadas en Media (otra pestaña): un bloque de Media por ficha
   // donde esté el cursor. Solo fotos y vídeos; lo demás no tiene bloque.
-  const [pasteNotice, setPasteNotice] = React.useState<string | null>(null);
   const usePaste = media?.usePaste ?? sinPegar;
   usePaste({
     enabled: !readOnly && hasMedia,
     within: containerRef,
-    onNotice: setPasteNotice,
+    onNotice: setNotice,
     onFiles: (files) => {
       const blocks = files
         .filter((f) => f.type === "image" || f.type === "video")
@@ -290,6 +332,30 @@ function Editor({
       editor.chain().focus().insertContent(blocks).run();
     },
   });
+
+  const addPhotos = async (photos: File[], pos: number) => {
+    if (!media?.upload || !editor) return setNotice(t("blockEditor.media.noFiles"));
+    if (!photos.length) return setNotice(t("blockEditor.media.onlyPhotos"));
+    // Mientras se guardan se puede seguir escribiendo: su sitio se mueve con el texto.
+    const follow = ({ transaction }: { transaction: Transaction }) => void (pos = transaction.mapping.map(pos, -1));
+    editor.on("transaction", follow);
+    setNotice(adding);
+    const blocks: JSONContent[] = [];
+    let problem: string | null = null;
+    for (const photo of photos) {
+      const file = await media.upload(photo).catch(() => t("blockEditor.media.addFailed"));
+      if (typeof file === "string") problem = file;
+      else blocks.push(mediaNodeOf(file, media.resolveUrl));
+    }
+    if (editor.isDestroyed) return;
+    editor.off("transaction", follow);
+    if (blocks.length) editor.commands.insertContentAt(pos, blocks, { updateSelection: false });
+    setNotice(problem);
+  };
+  addFilesRef.current = (files, pos) => {
+    if (files.length) void addPhotos(files.filter((file) => file.type.startsWith("image/")), pos);
+    return files.length > 0;
+  };
 
   const handlePick = (file: DocsMediaFile) => {
     if (readOnly || !media || !pickerKind || !editor) return;
@@ -317,16 +383,7 @@ function Editor({
         ].filter(Boolean).join(" ")}
         header={
           // En columna, siempre con cabecera al editar: así el que se desplaza es el contenedor.
-          header || pasteNotice || (editing && surface === "column") ? (
-            <>
-              {header}
-              {pasteNotice ? (
-                <p role="status" className="mt-2 text-xs text-muted-foreground">
-                  {pasteNotice}
-                </p>
-              ) : null}
-            </>
-          ) : undefined
+          header || (editing && surface === "column") ? <>{header}</> : undefined
         }
         label={label}
         renderEditor={({ className: contentClassName }) => (
@@ -352,6 +409,14 @@ function Editor({
                     ) : (
                       <Outline editor={editor} containerRef={containerRef} width={width} />
                     )}
+                    {notice ? (
+                      <p
+                        role="status"
+                        className="absolute inset-x-4 bottom-4 mx-auto w-fit rounded-control border border-border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-md"
+                      >
+                        {notice}
+                      </p>
+                    ) : null}
                   </>
                 )}
               </Viewport>
