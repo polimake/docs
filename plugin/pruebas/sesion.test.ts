@@ -358,3 +358,67 @@ describe("guardar como", () => {
     await m.falso.cerrar();
   });
 });
+
+describe("guardar una copia mientras se lee el fichero", () => {
+  const conLoMioYLoDeFuera = async () => {
+    const m = montar();
+    m.falso.poner("a", "Hola\n");
+    await m.falso.abrir("a", "a.md");
+    m.escribir("Mío\n");
+    m.falso.cambiarFuera("a", "De fuera\n");
+    await vi.waitFor(() => expect(m.sesion.vista.guardado).toBe("conflicto"));
+    return m;
+  };
+  type Montada = Awaited<ReturnType<typeof conLoMioYLoDeFuera>>;
+  const ORDENES = {
+    "se recarga, y antes de leerlo se guarda una copia": async ({ falso, sesion }: Montada) => {
+      falso.retardo = 30;
+      await Promise.all([sesion.recargar(), sesion.guardarComo()]);
+      falso.retardo = 0;
+    },
+    "con el diálogo de la copia abierto, se recarga": async ({ falso, sesion }: Montada) => {
+      falso.retardo = 200;
+      const copia = sesion.guardarComo();
+      await vi.waitFor(() => expect(falso.pidio("documento.guardarComo")).toHaveLength(1));
+      falso.retardo = 0;
+      await sesion.recargar();
+      await copia;
+    },
+  };
+  /** Se sigue en la copia, y lo que se escriba después se guarda en ella. */
+  const sigueEnLaCopia = async (m: Montada, texto: string) => {
+    expect(m.sesion.vista).toMatchObject({ nombre: "Copia.md", guardado: "guardado" });
+    expect(m.editor.texto).toBe(texto);
+    m.escribir("Y más\n");
+    await m.falso.cerrar();
+    expect(m.falso.texto("ref-copia")).toBe("Y más\n");
+    expect(m.falso.texto("a")).toBe("De fuera\n");
+  };
+
+  it.each(Object.entries(ORDENES))("%s: se sigue en la copia", async (_, hacer) => {
+    const m = await conLoMioYLoDeFuera();
+    await hacer(m);
+    await sigueEnLaCopia(m, "Mío\n");
+  });
+
+  it.each(Object.entries(ORDENES))("%s, y si no se hace la copia lo escrito sigue ahí", async (_, hacer) => {
+    for (const alElegir of [null, { ref: "c", nombre: "c.md", enOtroMarco: true }]) {
+      const m = await conLoMioYLoDeFuera();
+      m.falso.alElegir = alElegir;
+      await hacer(m);
+      expect(m.sesion.vista.guardado).toBe("conflicto");
+      expect(m.editor.texto).toBe("Mío\n");
+      await m.sesion.recargar();
+      expect(m.editor.texto).toBe("De fuera\n");
+    }
+  });
+
+  it("sin nada escrito, un cambio de fuera a medio leer no quita la copia", async () => {
+    const m = montar();
+    m.falso.poner("a", "Hola\n");
+    await m.falso.abrir("a", "a.md");
+    m.falso.cambiarFuera("a", "De fuera\n", { avisar: false });
+    await Promise.all([m.sesion.cambioFuera({ ref: "a", revision: m.falso.revision("a") }), m.sesion.guardarComo()]);
+    await sigueEnLaCopia(m, "Hola\n");
+  });
+});

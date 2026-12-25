@@ -333,15 +333,17 @@ export class Sesion {
     const doc = this.doc;
     if (!doc || doc.ref !== ref || doc.revision === revision) return;
     if (this.hayCambios(doc)) return this.enConflicto(doc, revision);
+    // «Guardar una copia» puede llevarlo a otro fichero mientras se lee.
+    const sigue = () => this.doc === doc && doc.ref === ref;
     let leido: Leido;
     try {
       leido = await this.nucleo.pedir<Leido>("documento.leer", { ref });
     } catch {
-      if (this.doc === doc) this.pintar({ guardado: "error", motivo: "fallo" });
+      if (sigue()) this.pintar({ guardado: "error", motivo: "fallo" });
       return;
     }
     while (this.guardando) await this.guardando;
-    if (this.doc !== doc) return;
+    if (!sigue()) return;
     // Mientras se leía se pudo empezar a escribir.
     if (this.hayCambios(doc)) return this.enConflicto(doc, leido.revision);
     if (iguales(doc.bytes, new Uint8Array(leido.bytes))) doc.revision = leido.revision;
@@ -357,10 +359,11 @@ export class Sesion {
   /** Ante un conflicto: lo de fuera, y se pierde lo propio. */
   async recargar(): Promise<void> {
     const doc = this.doc;
-    if (!doc) return;
+    // Con una copia a medias no: si se cancela o falla, lo propio solo está en pantalla.
+    if (!doc || this.guardando) return;
     try {
       const leido = await this.nucleo.pedir<Leido>("documento.leer", { ref: doc.ref });
-      if (this.doc === doc) this.poner(doc.ref, doc.nombre, leido);
+      if (this.doc === doc && !this.guardando) this.poner(doc.ref, doc.nombre, leido);
     } catch {
       // No se ha podido leer: sigue el conflicto, con lo propio en pantalla.
     }
