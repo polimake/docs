@@ -86,6 +86,8 @@ export interface BlockEditorProps {
   onEditorReady?: (handle: BlockEditorHandle) => void;
   placeholder?: string;
   readOnly?: boolean;
+  /** Abre un enlace del documento. Sin él, en otra pestaña del navegador. */
+  onOpenLink?: (url: string) => void;
   /** La biblioteca de Media (null = sin ella: sin bloques de foto ni vídeo). */
   media?: DocsMedia | null;
   /** Idioma de los textos del paquete (por defecto "es"). */
@@ -104,6 +106,8 @@ export interface BlockEditorProps {
 
 const tal = (url: string) => url;
 
+const enOtraPestana = (url: string) => void window.open(url, "_blank", "noopener,noreferrer");
+
 /** Un bloque de Media de una ficha (foto o vídeo) de la biblioteca. */
 function mediaNodeOf(file: DocsMediaFile, resolveUrl: (url: string) => string = tal) {
   const isVideo = file.type === "video";
@@ -121,12 +125,12 @@ function mediaNodeOf(file: DocsMediaFile, resolveUrl: (url: string) => string = 
  * Los enlaces se abren con Ctrl/Cmd+clic (o clic en solo lectura); un clic
  * normal al editar pone el cursor.
  */
-function openLinkOnClick(view: EditorView, event: MouseEvent): boolean {
+function openLinkOnClick(view: EditorView, event: MouseEvent, open: (url: string) => void): boolean {
   const anchor = (event.target as HTMLElement | null)?.closest?.("a[href]");
   if (!(anchor instanceof HTMLAnchorElement)) return false;
   event.preventDefault();
   if (view.editable && !(event.ctrlKey || event.metaKey)) return false;
-  window.open(anchor.href, "_blank", "noopener,noreferrer");
+  open(anchor.href);
   return true;
 }
 
@@ -151,6 +155,7 @@ function Editor({
   initialValue,
   onChange,
   onEditorReady,
+  onOpenLink = enOtraPestana,
   placeholder,
   readOnly = false,
   media = null,
@@ -166,6 +171,8 @@ function Editor({
 
   const onChangeRef = React.useRef(onChange);
   onChangeRef.current = onChange;
+  const onOpenLinkRef = React.useRef(onOpenLink);
+  onOpenLinkRef.current = onOpenLink;
 
   // Una vez por editor. Con las MISMAS opciones en cada pintado `useEditor` no
   // vuelve a configurar la vista (compara por identidad).
@@ -182,7 +189,9 @@ function Editor({
     content: docOf(initialValue),
     editorProps: {
       attributes: { "aria-label": label, class: "outline-none" },
-      handleDOMEvents: { click: openLinkOnClick },
+      handleDOMEvents: { click: (view: EditorView, event: MouseEvent) => openLinkOnClick(view, event, onOpenLinkRef.current) },
+      // Con Ctrl/Cmd no se elige el párrafo entero: lo siguiente que se teclee lo sustituiría.
+      handleClick: (_view: EditorView, _pos: number, event: MouseEvent) => event.ctrlKey || event.metaKey,
     },
   }));
   const editor = useEditor({

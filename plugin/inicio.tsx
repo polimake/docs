@@ -4,7 +4,7 @@
  */
 import * as React from "react";
 import { createRoot } from "react-dom/client";
-import { Button } from "@polimake/ui";
+import { Button, Toaster, toast } from "@polimake/ui";
 import { BlockEditor, markdownToDoc, type BlockEditorHandle, type Idioma } from "../src/index";
 import { CONTRATO, ErrorDelNucleo, conectar, type Saludo } from "./nucleo";
 import { Sesion } from "./sesion";
@@ -45,7 +45,8 @@ function vestir(preferencias: Preferencias) {
   document.documentElement.classList.toggle("dark", preferencias.tema === "oscuro");
 }
 
-function Documento({ sesion, idioma }: { sesion: Sesion; idioma: Idioma }) {
+function Documento({ sesion, preferencias }: { sesion: Sesion; preferencias: Preferencias }) {
+  const idioma = idiomaDe(preferencias);
   const vista = React.useSyncExternalStore(sesion.suscribir, () => sesion.vista);
   const t = TEXTOS_DEL_PLUGIN[idioma];
   const { clave, cuerpo, soloLectura, guardado } = vista;
@@ -125,9 +126,11 @@ function Documento({ sesion, idioma }: { sesion: Sesion; idioma: Idioma }) {
               sesion.editorListo(clave, () => markdownDe(editor));
             }}
             onChange={() => sesion.cambio()}
+            onOpenLink={(url) => sesion.abrirEnlace(url).catch(() => toast.error(t.sinAbrir))}
           />
         </div>
       </div>
+      <Toaster theme={preferencias.tema === "oscuro" ? "dark" : "light"} />
     </div>
   );
 }
@@ -176,7 +179,7 @@ async function arrancar() {
   });
   const pintar = (preferencias: Preferencias) => {
     vestir(preferencias);
-    raiz.render(<Documento sesion={sesion} idioma={idiomaDe(preferencias)} />);
+    raiz.render(<Documento sesion={sesion} preferencias={preferencias} />);
   };
   pintar(cambiadas ?? saludo);
   alCambiarlas = pintar;

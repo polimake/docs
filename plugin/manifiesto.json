@@ -7,6 +7,6 @@
   "entrada": "index.html",
   "formatos": { "propios": ["md"], "importa": [] },
   "necesita": ["documento"],
-  "aprovecha": [],
+  "aprovecha": ["enlaces"],
   "herramientas": []
 }

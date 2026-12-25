@@ -334,6 +334,8 @@ export class Sesion {
     }
   }
 
+  abrirEnlace = (url: string) => this.nucleo.pedir("enlaces.abrir", { url });
+
   vistoLoRecuperado() {
     this.pintar({ recuperado: false });
   }

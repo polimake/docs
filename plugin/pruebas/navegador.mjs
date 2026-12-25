@@ -47,7 +47,7 @@ marco.src = "http://127.0.0.1:${puertoDelPlugin}/${manifiesto.entrada}";
 addEventListener("message", (e) => {
   if (e.source !== marco.contentWindow || e.data?.polimake !== "listo") return;
   const { port1, port2 } = new MessageChannel();
-  const nucleo = (window.nucleo = crearNucleoFalso(port1, { ficheros: window.nucleo?.ficheros, borradores: window.nucleo?.borradores, manifiesto: ${JSON.stringify(manifiesto)}, capacidades: (q.get("capacidades") ?? "documento").split(","), tema: q.get("tema") ?? "claro", idioma: q.get("idioma") ?? "es" }));
+  const nucleo = (window.nucleo = crearNucleoFalso(port1, { ficheros: window.nucleo?.ficheros, borradores: window.nucleo?.borradores, manifiesto: ${JSON.stringify(manifiesto)}, capacidades: (q.get("capacidades") ?? "documento,enlaces").split(","), tema: q.get("tema") ?? "claro", idioma: q.get("idioma") ?? "es" }));
   if (!nucleo.ficheros.size) nucleo.poner("ref-opaca", ${JSON.stringify(EJEMPLO)});
   marco.contentWindow.postMessage({ polimake: "puerto" }, "*", [port2]);
   if (!q.has("sinabrir")) window.abierto = nucleo.abrir("ref-opaca", "Prueba.md");
@@ -376,6 +376,20 @@ else {
       await escribir(p, " Y sigo.");
       await p.pagina.evaluate(() => nucleo.cerrar());
       assert.equal(await p.pagina.evaluate(() => nucleo.texto("ref-copia")), editado(" A salvo. Y sigo."));
+    }),
+    probar("Ctrl+clic en un enlace lo abre fuera, y uno que no se puede lo dice", "", async ({ pagina, marco, hoja }) => {
+      await hoja.getByText("Escribe aquí").waitFor();
+      await pagina.evaluate(() => (nucleo.poner("e", "Ve a [mi web](https://x.test/a) o [escribe](mailto:a@x.test) ya.\n"), nucleo.abrir("e", "e.md")));
+      const pedidos = () => pagina.evaluate(() => nucleo.pidio("enlaces.abrir").map((p) => p.datos.url));
+      await hoja.getByText("mi web").click();
+      assert.deepEqual(await pedidos(), []);
+      await hoja.getByText("mi web").click({ modifiers: ["Control"] });
+      await pagina.waitForFunction(() => nucleo.pidio("enlaces.abrir").length === 1);
+      // El párrafo no queda elegido.
+      assert.equal(await marco.getByRole("button", { name: "Negrita" }).count(), 0);
+      await hoja.getByText("escribe").click({ modifiers: ["Control"] });
+      await marco.getByText("No se pudo abrir ese enlace").waitFor();
+      assert.deepEqual(await pedidos(), ["https://x.test/a", "mailto:a@x.test"]);
     }),
     probar("tablas: añadir, alinear y quitar filas y columnas", "", async ({ pagina, marco, hoja, texto, foto }) => {
       const boton = (name) => marco.getByRole("button", { name, exact: true });

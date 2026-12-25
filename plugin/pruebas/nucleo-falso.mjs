@@ -99,6 +99,10 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
       return {};
     },
     "documento.sucio": ({ ref }) => (vale(ref), {}),
+    "enlaces.abrir": ({ url }) => {
+      if (!url.startsWith("https://")) throw error("entrada");
+      return {};
+    },
   };
 
   puerto.addEventListener("message", async ({ data }) => {

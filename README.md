@@ -47,6 +47,7 @@ import { BlockEditor, markdownToDoc, type BlockEditorHandle } from "@pm/docs";
 
 - `initialValue` y los textos solo cuentan al nacer: para re-sembrar, re-montar con `key`.
 - `readOnly`, `placeholder`, `className` y `header` (lo que va encima del texto, como el título).
+- `onOpenLink(url)`: Ctrl/Cmd + clic en un enlace. Sin él, se abre en otra pestaña.
 - **Zoom del documento**: con el editor montado, Ctrl/Cmd + rueda, pellizcar en el
   trackpad y Ctrl/Cmd + `+` `−` `0` agrandan solo la hoja (o el título y el texto
   en `column`), desde el centro, y no la página entera (`lib/zoom.ts`, del 50 % al 300 %).
