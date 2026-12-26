@@ -77,7 +77,8 @@ const URL_DE_FUERA = `http://127.0.0.1:${deFuera.address().port}/`;
 if (ver) console.log(`Abierto en ${URL_DE_FUERA}`);
 else {
   const { chromium } = await import("playwright-core");
-  const navegador = await chromium.launch({ channel: "chrome" });
+  // Con las barras de desplazamiento a la vista, como en la app.
+  const navegador = await chromium.launch({ channel: "chrome", ignoreDefaultArgs: ["--hide-scrollbars"] });
 
   /** Una página nueva por prueba, a la vez que las demás. */
   async function probar(nombre, consulta, hacer) {
@@ -606,6 +607,26 @@ else {
       await foto("menu-de-fila");
       await marco.getByRole("menuitem", { name: "Eliminar tabla" }).click();
       assert.deepEqual(await tabla(), []);
+    }),
+    probar("tabla ancha: su barra se coge, y no se añade una fila", "", async ({ pagina, hoja, foto }) => {
+      await hoja.getByText("Escribe aquí").waitFor();
+      const fila = (x) => `|${Array.from({ length: 18 }, (_, i) => ` ${x}${i} `).join("|")}|\n`;
+      await pagina.evaluate((md) => (nucleo.poner("ancha", md), nucleo.abrir("ancha", "ancha.md")), `${fila("Columna ")}${fila("---").replace(/---\d+/g, "---")}${fila("a")}${fila("b")}\nFin\n`);
+      const casilla = hoja.getByRole("cell", { name: "a1", exact: true });
+      await casilla.hover();
+      const marcoDeLaTabla = hoja.locator("table").locator("..");
+      const m = await marcoDeLaTabla.evaluate((e) => ({ barra: e.offsetHeight - e.clientHeight, sobra: e.scrollWidth - e.clientWidth }));
+      assert.ok(m.barra > 5 && m.sobra > 100, JSON.stringify(m));
+      const caja = await marcoDeLaTabla.boundingBox();
+      await pagina.waitForTimeout(100);
+      await foto("tabla-ancha");
+      const y = caja.y + caja.height - m.barra / 2;
+      await pagina.mouse.move(caja.x + 60, y, { steps: 5 });
+      await pagina.mouse.down();
+      await pagina.mouse.move(caja.x + 260, y, { steps: 5 });
+      await pagina.mouse.up();
+      assert.ok((await marcoDeLaTabla.evaluate((e) => e.scrollLeft)) > 50, "la tabla no se ha movido");
+      assert.equal(await hoja.getByRole("row").count(), 3);
     }),
     probar("buscar y reemplazar", "", async ({ pagina, marco, hoja, texto, foto }) => {
       await hoja.getByText("Escribe aquí").waitFor();

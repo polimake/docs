@@ -18,6 +18,8 @@ interface Shown {
   /** Lo que se ve de la tabla, y la casilla, en el contenedor. */
   table: Box;
   cell: Box;
+  /** Lo que ocupa debajo su barra de desplazamiento, si no cabe a lo ancho. */
+  bar: number;
 }
 
 /** Al salir de la tabla se quedan esto (ms): da tiempo a llegar a los botones. */
@@ -68,16 +70,18 @@ export function TableControls({ editor, containerRef }: { editor: Editor; contai
       const grid = table.getBoundingClientRect();
       const c = cell.getBoundingClientRect();
       // Una tabla ancha se desplaza dentro de su marco: cuenta lo que se ve.
-      const frameBox = (table.parentElement ?? table).getBoundingClientRect();
+      const scroller = table.parentElement ?? table;
+      const frameBox = scroller.getBoundingClientRect();
       const left = Math.max(grid.left, frameBox.left);
       const right = Math.min(grid.right, frameBox.right);
       const next: Shown = {
         place,
         table: box(left, grid.top, right, grid.bottom),
         cell: box(Math.max(c.left, left), c.top, Math.max(Math.min(c.right, right), left), c.bottom),
+        bar: scroller.offsetHeight - scroller.clientHeight,
       };
       setShown((now) =>
-        now && now.place.table === place.table && now.place.cellPos === place.cellPos && same(now.table, next.table) && same(now.cell, next.cell) ? now : next
+        now && now.place.table === place.table && now.place.cellPos === place.cellPos && same(now.table, next.table) && same(now.cell, next.cell) && now.bar === next.bar ? now : next
       );
     };
     const schedule = () => {
@@ -124,7 +128,7 @@ export function TableControls({ editor, containerRef }: { editor: Editor; contai
   }, [editor, containerRef]);
 
   if (!shown) return null;
-  const { place, table, cell } = shown;
+  const { place, table, cell, bar } = shown;
   const run = (action: TableAction) => () => runTableAction(editor, place, action);
   // Sin quitarle el foco al texto.
   const keepFocus = (event: React.MouseEvent) => event.preventDefault();
@@ -210,7 +214,7 @@ export function TableControls({ editor, containerRef }: { editor: Editor; contai
         onMouseDown={keepFocus}
         onClick={run("rowEnd")}
         className={`${ADD} h-3.5`}
-        style={{ top: table.top + table.height + 3, left: table.left, width: table.width }}
+        style={{ top: table.top + table.height + bar + 3, left: table.left, width: table.width }}
       >
         <Plus aria-hidden className="size-3.5" />
       </button>
