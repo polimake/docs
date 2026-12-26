@@ -455,6 +455,25 @@ describe("guardar como", () => {
     expect(m.falso.texto("c")).toBe("Mío y más\n");
   });
 
+  it("lo escrito con el diálogo abierto queda en un borrador, y luego en la copia", async () => {
+    const m = montar();
+    m.falso.poner("a", "Hola\n");
+    await m.falso.abrir("a");
+    let elegir = () => {};
+    m.falso.dialogo = new Promise<void>((r) => (elegir = r));
+    const copia = m.sesion.guardarComo();
+    await vi.waitFor(() => expect(m.falso.pidio("documento.guardarComo")).toHaveLength(1));
+    m.escribir("Mientras\n");
+    expect(m.sesion.vista.guardado).toBe("sin_guardar");
+    await vi.waitFor(() => expect(m.falso.borradores.has("a")).toBe(true), ESPERA_DEL_BORRADOR + 1000);
+    elegir();
+    await copia;
+    await m.falso.cerrar();
+    expect(m.falso.texto("ref-copia")).toBe("Mientras\n");
+    expect(m.falso.texto("a")).toBe("Hola\n");
+    expect(m.falso.borradores.size).toBe(0);
+  });
+
   it("cancelar lo deja como estaba, también en conflicto", async () => {
     const m = montar();
     m.falso.poner("a", "Hola\n");

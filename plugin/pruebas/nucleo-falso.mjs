@@ -25,6 +25,8 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
     pedidos,
     /** Pon un código aquí y `documento.guardar` falla con él. */
     falloAlGuardar: null,
+    /** Si es una promesa, el diálogo de «guardar como» sigue abierto hasta que se cumple. */
+    dialogo: null,
     /** Lo que se elige en «guardar como»; `null` es cancelar, con `enOtroMarco` falla y con `noVale` no se admite. */
     alElegir: { ref: "ref-copia", nombre: "Copia.md" },
     /** «fichero» o «permiso»: `documento.leer` lo da como de solo lectura. */
@@ -122,6 +124,7 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
     let acabar = () => {};
     if (data.metodo.startsWith("documento.") && data.metodo !== "documento.guardarComo") cola = new Promise((r) => (acabar = r));
     await turno;
+    if (data.metodo === "documento.guardarComo") await falso.dialogo;
     if (falso.retardo) await new Promise((r) => setTimeout(r, falso.retardo));
     try {
       const grupo = data.metodo.split(".")[0];

@@ -73,6 +73,8 @@ export class Sesion {
   private reloj: ReturnType<typeof setTimeout> | undefined;
   private relojDelBorrador: ReturnType<typeof setTimeout> | undefined;
   private guardando: Promise<boolean> | null = null;
+  /** La persona está eligiendo dónde va la copia. */
+  private eligiendoSitio = false;
   private apertura = 0;
 
   constructor(private readonly nucleo: Nucleo) {}
@@ -193,7 +195,8 @@ export class Sesion {
       this.relojDelBorrador = undefined;
       const doc = this.doc;
       // Al guardar bien, el núcleo borra el borrador: que no se cruce uno nuevo.
-      if (this.guardando) this.borradorLuego();
+      // Mientras se elige dónde va la copia, sí: puede tardar, y lo escrito solo está en pantalla.
+      if (this.guardando && !this.eligiendoSitio) this.borradorLuego();
       else if (doc && this.hayCambios(doc)) this.dejarBorrador(doc);
     }, ESPERA_DEL_BORRADOR);
   }
@@ -312,11 +315,10 @@ export class Sesion {
       const markdown = doc.leer?.() ?? null;
       const contenido = markdown === null ? doc.origen : new Uint8Array(this.aBytes(doc, markdown));
       const bytes = contenido.slice().buffer;
-      const nuevo = await this.nucleo.pedir<{ ref: unknown; revision: unknown; nombre: string }>(
-        "documento.guardarComo",
-        { bytes, nombre: doc.nombre },
-        { transferir: [bytes] }
-      );
+      this.eligiendoSitio = true;
+      const nuevo = await this.nucleo
+        .pedir<{ ref: unknown; revision: unknown; nombre: string }>("documento.guardarComo", { bytes, nombre: doc.nombre }, { transferir: [bytes] })
+        .finally(() => (this.eligiendoSitio = false));
       if (this.doc !== doc) return true;
       // La ref de antes ya no vale: de lo sucio se avisa, si hace falta, con la nueva.
       doc.sucio = false;
