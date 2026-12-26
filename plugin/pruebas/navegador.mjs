@@ -543,9 +543,9 @@ else {
     }),
     probar("tablas: añadir, alinear y quitar filas y columnas", "", async ({ pagina, marco, hoja, texto, foto }) => {
       const boton = (name) => marco.getByRole("button", { name, exact: true });
-      const elegir = async (menu, opcion) => {
+      const elegir = async (menu, opcion, papel = "menuitem") => {
         await boton(menu).click();
-        await marco.getByRole("menuitem", { name: opcion, exact: true }).click();
+        await marco.getByRole(papel, { name: opcion, exact: true }).click();
       };
       const tabla = async () => {
         await pagina.evaluate(() => nucleo.cerrar());
@@ -563,8 +563,26 @@ else {
       const mas = await boton("Añadir fila").boundingBox();
       const debajo = (await hoja.locator("> p").last().boundingBox()).y;
       assert.ok(mas.y + mas.height <= debajo, `el «+» acaba en ${mas.y + mas.height} y el texto empieza en ${debajo}`);
-      await elegir("Opciones de la columna", "Centrar");
+      await elegir("Opciones de la columna", "Centrar", "menuitemcheckbox");
       assert.deepEqual((await tabla())[1], "|-|:-:|-|");
+      await hoja.getByRole("cell", { name: "2", exact: true }).hover();
+      await pagina.waitForTimeout(100);
+      await boton("Opciones de la columna").click();
+      await marco.getByRole("menuitemcheckbox", { name: "Centrar", checked: true }).waitFor();
+      await foto("menu-de-columna");
+      await pagina.keyboard.press("Escape");
+      // Al arrastrar por varias casillas se ve cuáles están elegidas.
+      const fondo = (name) => hoja.getByRole("cell", { name, exact: true }).evaluate((e) => getComputedStyle(e).backgroundColor);
+      const sinElegir = await fondo("x");
+      await hoja.getByRole("cell", { name: "1", exact: true }).hover();
+      await pagina.mouse.down();
+      await hoja.getByRole("cell", { name: "2", exact: true }).hover();
+      await pagina.mouse.up();
+      assert.notEqual(await fondo("1"), sinElegir);
+      assert.equal(await fondo("1"), await fondo("2"));
+      assert.equal(await fondo("x"), sinElegir);
+      await foto("casillas");
+      await hoja.getByRole("cell", { name: "1", exact: true }).click();
       await hoja.getByRole("cell", { name: "x", exact: true }).hover();
       await pagina.waitForTimeout(100);
       await elegir("Opciones de la fila", "Eliminar fila");

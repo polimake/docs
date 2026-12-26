@@ -381,6 +381,8 @@ function Editor({
           "[&_.ProseMirror>*]:transition-opacity [&_.ProseMirror>*]:duration-200",
           // Un bloque elegido entero (un divisor, una foto): se ve cuál borra Supr.
           "not-data-[block-dragging]:[&_.ProseMirror-selectednode]:outline-2 [&_.ProseMirror-selectednode]:outline-offset-2 [&_.ProseMirror-selectednode]:outline-primary",
+          // Las casillas elegidas al arrastrar por la tabla: se ve cuáles vacía Supr.
+          "[&_.selectedCell]:bg-info/20",
           "data-[block-dragging]:[&_[data-docs-table-controls]]:hidden",
           "data-[block-dragging]:[&_.ProseMirror>:not(.ProseMirror-selectednode)]:opacity-35",
           className,

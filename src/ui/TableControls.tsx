@@ -3,7 +3,7 @@
 import * as React from "react";
 import type { Editor } from "@tiptap/core";
 import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Ellipsis, EllipsisVertical, PanelTop, Plus, Trash2 } from "lucide-react";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@polimake/ui";
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@polimake/ui";
 import { alignColumn, cellAt, runTableAction, type CellAlign, type CellPlace, type TableAction } from "../lib/table";
 import { useTextos } from "../textos";
 
@@ -135,10 +135,10 @@ export function TableControls({ editor, containerRef }: { editor: Editor; contai
     </DropdownMenuItem>
   );
   const align = (value: CellAlign, Icon: typeof Plus) => (
-    <DropdownMenuItem onSelect={() => alignColumn(editor, place, place.align === value ? null : value)}>
+    <DropdownMenuCheckboxItem checked={place.align === value} onSelect={() => alignColumn(editor, place, place.align === value ? null : value)}>
       <Icon aria-hidden className="size-4" />
       {t(`blockEditor.tableMenu.${value}`)}
-    </DropdownMenuItem>
+    </DropdownMenuCheckboxItem>
   );
   const menu = (label: string, Icon: typeof Plus, className: string, style: React.CSSProperties, items: React.ReactNode) => (
     <DropdownMenu>
