@@ -213,6 +213,29 @@ else {
       await queda(async () => (await hoja.getByText("Después.").click({ clickCount: 3 }), await teclas("Backspace", "Backspace")), "Antes.\n\n<!-- nota -->\n");
       await queda(async () => (await hoja.getByText("Antes.").click({ clickCount: 3 }), await teclas("Backspace", "Delete")), "<!-- nota -->\n\nDespués.\n");
     }),
+    probar("Retroceso al principio de un desplegable o una nota lo deshace entero, y Ctrl+Z lo devuelve abierto", "", async ({ pagina, hoja }) => {
+      await hoja.getByText("Escribe aquí").waitFor();
+      const abrir = (ref, md) => pagina.evaluate(([ref, md]) => (nucleo.poner(ref, md), nucleo.abrir(ref, `${ref}.md`)), [ref, md]);
+      const queda = async (ref) => (await pagina.evaluate(() => nucleo.cerrar()), pagina.evaluate((r) => nucleo.texto(r), ref));
+      const plegado = "Antes\n\n<details>\n<summary>Título</summary>\n\nUno\n\nDos\n\n</details>\n\nFin\n";
+      await abrir("plegado", plegado);
+      await hoja.getByText("Título").click();
+      await pagina.keyboard.press("Home");
+      await pagina.keyboard.press("Backspace");
+      await pagina.keyboard.type("x");
+      assert.equal(await queda("plegado"), "Antes\n\nxTítulo\n\nUno\n\nDos\n\nFin\n");
+      await pagina.keyboard.press("Control+z");
+      await pagina.keyboard.press("Control+z");
+      await hoja.getByText("Dos").waitFor();
+      assert.equal(await queda("plegado"), plegado);
+      await abrir("nota", "> [!NOTE]\n> Una\n>\n> Otra\n");
+      await hoja.getByText("Una").click();
+      // Al recibir el foco, el editor recoloca el cursor un momento después.
+      await pagina.waitForTimeout(500);
+      await pagina.keyboard.press("Home");
+      await pagina.keyboard.press("Backspace");
+      assert.equal(await queda("nota"), "Una\n\nOtra\n");
+    }),
     probar("lo pegado de Word entra con sus listas", "", async (p) => {
       await escribir(p, "");
       await p.pagina.keyboard.press("Enter");

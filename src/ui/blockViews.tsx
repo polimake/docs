@@ -34,12 +34,16 @@ export function DividerView() {
 /**
  * Desplegable: el primer párrafo es el título, siempre visible; lo demás se
  * pliega. Abierto o cerrado es de quien mira (no se guarda en el documento),
- * como en el editor anterior. Nace abierto si no tiene nada que plegar.
+ * como en el editor anterior. Nace abierto si no tiene nada que plegar, o si se está
+ * escribiendo en él: el que vuelve con Ctrl+Z, que cerrado parecería haber perdido lo de dentro.
  * `data-open` lo lee el Intro del título (lib/blocks.ts).
  */
-export function ToggleView({ node }: ReactNodeViewProps) {
+export function ToggleView({ node, editor, getPos }: ReactNodeViewProps) {
   const { t } = useTextos();
-  const [open, setOpen] = React.useState(() => node.childCount <= 1);
+  const [open, setOpen] = React.useState(() => {
+    const inside = editor.state.selection.from - (getPos() ?? 0);
+    return node.childCount <= 1 || (editor.isFocused && inside > 0 && inside < node.nodeSize);
+  });
   return (
     <NodeViewWrapper className={studioBlockNodeClass("toggle")} data-open={open ? "true" : "false"}>
       <StudioBlockToggle

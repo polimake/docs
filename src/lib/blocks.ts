@@ -16,13 +16,19 @@ import { startOf } from "./markdown";
  * texto suelto.
  */
 
-/** Retroceso al principio del primer bloque de `name`: sacarlo del envoltorio. */
+/** Retroceso al principio del primer bloque de `name`: fuera el envoltorio, y todo lo de dentro se queda. */
 function unwrapAtStart(editor: Editor, name: string): boolean {
   const { selection } = editor.state;
   const { $from } = selection;
   if (!selection.empty || $from.parentOffset !== 0 || $from.depth < 2) return false;
   if ($from.node(-1).type.name !== name || $from.index(-1) !== 0) return false;
-  return editor.commands.lift(name);
+  const wrapper = $from.node(-1);
+  const at = $from.before(-1);
+  const index = $from.index(-2);
+  if (!$from.node(-2).canReplace(index, index + 1, wrapper.content)) return false;
+  const tr = editor.state.tr.replaceWith(at, at + wrapper.nodeSize, wrapper.content);
+  editor.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, at + 1)).scrollIntoView());
+  return true;
 }
 
 /** Un párrafo vacío en `pos`, con el cursor dentro. */
