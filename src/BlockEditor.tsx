@@ -15,6 +15,7 @@ import { buildBlockEditorExtensions } from "./lib/extensions";
 import { wordLists } from "./lib/lists";
 import { tidyMarkdown } from "./lib/markdown";
 import { buildMmMediaNode } from "./lib/mmMedia";
+import { plainTextOf } from "./lib/plainText";
 import { Search } from "./lib/search";
 import { useZoomDeHoja } from "./lib/zoom";
 import { BlockHandle } from "./ui/BlockHandle";
@@ -207,6 +208,7 @@ function Editor({
     editorProps: {
       attributes: { "aria-label": label, class: "outline-none" },
       transformPastedHTML: wordLists,
+      clipboardTextSerializer: plainTextOf,
       handlePaste: (view: EditorView, event: ClipboardEvent) =>
         addFilesRef.current(filesOf(event.clipboardData), view.state.selection.to),
       handleDOMEvents: { click: (view: EditorView, event: MouseEvent) => openLinkOnClick(view, event, onOpenLinkRef.current) },
