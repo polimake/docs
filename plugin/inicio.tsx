@@ -45,11 +45,23 @@ function vestir(preferencias: Preferencias) {
   document.documentElement.classList.toggle("dark", preferencias.tema === "oscuro");
 }
 
+/** Lleva un rato guardando: el disco o la red no contestan. */
+function useTarda(guardando: boolean): boolean {
+  const [tarda, setTarda] = React.useState(false);
+  React.useEffect(() => {
+    if (!guardando) return;
+    const reloj = setTimeout(() => setTarda(true), 10_000);
+    return () => (clearTimeout(reloj), setTarda(false));
+  }, [guardando]);
+  return tarda;
+}
+
 function Documento({ sesion, preferencias }: { sesion: Sesion; preferencias: Preferencias }) {
   const idioma = idiomaDe(preferencias);
   const vista = React.useSyncExternalStore(sesion.suscribir, () => sesion.vista);
   const t = TEXTOS_DEL_PLUGIN[idioma];
   const { clave, cuerpo, soloLectura, guardado } = vista;
+  const tarda = useTarda(guardado === "guardando");
   const editorRef = React.useRef<BlockEditorHandle | null>(null);
   // Ctrl/Cmd + F busca aquí, esté donde esté el foco: la ventana entera es el documento.
   React.useEffect(() => {
@@ -105,6 +117,7 @@ function Documento({ sesion, preferencias }: { sesion: Sesion; preferencias: Pre
           </Button>
         </Aviso>
       ) : null}
+      {tarda ? <Aviso role="status" texto={t.tarda} /> : null}
       {guardado === "conflicto" ? (
         <Aviso role="alert" texto={vista.otraRota ? t.otraRota : t.avisoDeConflicto}>
           {copia}

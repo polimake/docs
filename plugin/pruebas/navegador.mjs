@@ -728,6 +728,15 @@ else {
       assert.ok(visto.some(([dice]) => dice), "no se llegó a ver");
       assert.ok(visto.every(([dice, hay]) => dice || hay), "hubo un rato en blanco");
     }),
+    probar("si el disco no contesta al guardar, lo dice, y se quita al guardarse", "", async (p) => {
+      await escribir(p, " Lento.");
+      await p.pagina.evaluate(() => (nucleo.retardo = 11500));
+      const aviso = p.marco.getByText("no contesta. Tu texto sigue aquí");
+      await aviso.waitFor({ timeout: 30000 });
+      await p.foto("tarda");
+      await aviso.waitFor({ state: "detached" });
+      await hasta(p.pagina, editado(" Lento."));
+    }),
     probar("lleva el manifiesto y el icono", "?sinabrir", async () => {
       assert.ok(manifiesto.nombre);
       assert.match(await readFile(join(dist, "icono.svg"), "utf8"), /^<svg /);
