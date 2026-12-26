@@ -48,7 +48,7 @@ addEventListener("message", (e) => {
   if (e.source !== marco.contentWindow || e.data?.polimake !== "listo") return;
   const { port1, port2 } = new MessageChannel();
   const nucleo = (window.nucleo = crearNucleoFalso(port1, { ficheros: window.nucleo?.ficheros, borradores: window.nucleo?.borradores, manifiesto: ${JSON.stringify(manifiesto)}, capacidades: (q.get("capacidades") ?? "documento,enlaces").split(","), tema: q.get("tema") ?? "claro", idioma: q.get("idioma") ?? "es" }));
-  if (!nucleo.ficheros.size) nucleo.poner("ref-opaca", ${JSON.stringify(EJEMPLO)});
+  if (!nucleo.ficheros.size) nucleo.poner("ref-opaca", q.has("largo") ? ("Una línea cualquiera del documento. ".repeat(3) + "\\n\\n").repeat(3000) : ${JSON.stringify(EJEMPLO)});
   marco.contentWindow.postMessage({ polimake: "puerto" }, "*", [port2]);
   if (!q.has("sinabrir")) window.abierto = nucleo.abrir("ref-opaca", "Prueba.md");
 });
@@ -89,6 +89,15 @@ else {
     pagina.on("pageerror", (e) => problemas.push(`error: ${e.message}`));
     pagina.on("requestfailed", (r) => problemas.push(`petición fallida: ${r.url()}`));
     pagina.on("request", (r) => /^(http:\/\/127\.0\.0\.1:|data:|blob:)/.test(r.url()) || problemas.push(`petición a fuera: ${r.url()}`));
+    // Lo que hay en la página en cada fotograma: si dice «Abriendo…» y si ya está el texto.
+    if (consulta === "?largo") await pagina.addInitScript(() => {
+      window.visto = [];
+      const mirar = () => {
+        if (document.querySelector("#raiz")?.firstChild) visto.push([document.body.textContent.includes("Abriendo…"), Boolean(document.querySelector(".ProseMirror")?.textContent)]);
+        requestAnimationFrame(mirar);
+      };
+      mirar();
+    });
     try {
       await pagina.goto(URL_DE_FUERA + consulta);
       const marco = pagina.frameLocator("iframe");
@@ -712,6 +721,12 @@ else {
       await pagina.evaluate(() => nucleo.avisar("alCambiarPreferencias", { tema: "oscuro", idioma: "es" }));
       await pagina.waitForTimeout(200);
       await foto("codigo-oscuro");
+    }),
+    probar("uno largo dice «Abriendo…» hasta que se ve", "?largo", async ({ pagina, hoja }) => {
+      await hoja.getByText("Una línea").first().waitFor({ timeout: 60000 });
+      const visto = await pagina.frames()[1].evaluate(() => visto);
+      assert.ok(visto.some(([dice]) => dice), "no se llegó a ver");
+      assert.ok(visto.every(([dice, hay]) => dice || hay), "hubo un rato en blanco");
     }),
     probar("lleva el manifiesto y el icono", "?sinabrir", async () => {
       assert.ok(manifiesto.nombre);

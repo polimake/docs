@@ -103,6 +103,8 @@ export class Sesion {
         errorAlAbrir = "pesaDemasiado";
         throw new ErrorDelNucleo("entrada", "El documento pesa demasiado para abrirlo aquí");
       }
+      // Uno largo deja la página parada varios segundos: que antes se llegue a ver «Abriendo…».
+      if (leido.bytes.byteLength > 200_000) await new Promise((seguir) => setTimeout(seguir, 50));
       // Mientras se leía se pudo seguir escribiendo en el de antes.
       if (!(await this.guardarYa())) throw this.porQueNoSeGuardo();
       errorAlAbrir = "noEsTexto";

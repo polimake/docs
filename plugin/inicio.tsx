@@ -67,6 +67,8 @@ function Documento({ sesion, preferencias }: { sesion: Sesion; preferencias: Pre
       window.removeEventListener("focus", alVolver);
     };
   }, []);
+  // Uno largo tarda segundos en montarse, y mientras la hoja está en blanco.
+  const [montada, setMontada] = React.useState(0);
   const inicial = React.useMemo(() => (cuerpo === null ? null : markdownToDoc(cuerpo)), [clave, cuerpo]);
 
   if (!inicial) return <Mensaje>{vista.errorAlAbrir ? t[vista.errorAlAbrir] : t.abriendo}</Mensaje>;
@@ -79,7 +81,7 @@ function Documento({ sesion, preferencias }: { sesion: Sesion; preferencias: Pre
     <div className="flex h-full flex-col">
       <header className="flex shrink-0 items-center justify-end px-4 py-2 text-xs text-muted-foreground">
         <span role="status" className={guardado === "error" ? "shrink-0 text-destructive" : "shrink-0"}>
-          {soloLectura ? t.soloLectura : t[guardado]}
+          {montada !== clave ? t.abriendo : soloLectura ? t.soloLectura : t[guardado]}
         </span>
       </header>
       {vista.recuperado && guardado !== "conflicto" ? (
@@ -129,11 +131,17 @@ function Documento({ sesion, preferencias }: { sesion: Sesion; preferencias: Pre
             readOnly={soloLectura !== null}
             onEditorReady={(editor) => {
               editorRef.current = editor;
+              setMontada(clave);
               sesion.editorListo(clave, () => markdownDe(editor));
             }}
             onChange={() => sesion.cambio()}
             onOpenLink={(url) => sesion.abrirEnlace(url).catch(() => toast.error(t.sinAbrir))}
           />
+          {montada !== clave ? (
+            <div className="absolute inset-0 bg-background">
+              <Mensaje>{t.abriendo}</Mensaje>
+            </div>
+          ) : null}
         </div>
       </div>
       <Toaster theme={preferencias.tema === "oscuro" ? "dark" : "light"} />
