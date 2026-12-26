@@ -33,6 +33,8 @@ export interface BlockEditorHandle {
   /** El documento en Markdown, para `markdown_cache` ("" si falla). */
   getMarkdown: () => string;
   focusStart: () => void;
+  /** El teclado, al texto, con el cursor donde estaba. */
+  focus: () => void;
   /** Abre el buscador (también con Ctrl/Cmd + F, con el foco en el editor). */
   openSearch: () => void;
 }
@@ -270,6 +272,7 @@ function Editor({
       focusStart: () => {
         editor.commands.focus("start");
       },
+      focus: () => editor.view.focus(),
       openSearch,
     });
   }, [editor, openSearch]);

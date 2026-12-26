@@ -155,6 +155,20 @@ else {
       await p.pagina.keyboard.press("Control+s");
       await p.pagina.waitForFunction(() => nucleo.texto("ref-opaca").includes("> **Citado**"));
     }),
+    probar("al volver a la pestaña se sigue escribiendo donde se estaba", "", async (p) => {
+      await escribir(p, " Uno");
+      await p.pagina.evaluate(async () => {
+        const marco = document.querySelector("iframe");
+        marco.hidden = true;
+        await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 100)));
+        marco.hidden = false;
+        await new Promise((r) => requestAnimationFrame(r));
+        marco.focus();
+      });
+      await p.pagina.keyboard.type(" y dos");
+      await p.pagina.evaluate(() => nucleo.cerrar());
+      assert.equal(await p.texto(), editado(" Uno y dos"));
+    }),
     probar("copiar y pegar", "", async (p) => {
       await escribir(p, "");
       for (const tecla of ["Shift+Home", "Control+c", "End", "Enter", "Control+v"]) await p.pagina.keyboard.press(tecla);

@@ -58,8 +58,14 @@ function Documento({ sesion, preferencias }: { sesion: Sesion; preferencias: Pre
       e.preventDefault();
       editorRef.current?.openSearch();
     };
+    // Al volver a esta pestaña el teclado llega al marco, y el texto lo perdió al esconderse.
+    const alVolver = () => void (document.activeElement === document.body && editorRef.current?.focus());
     window.addEventListener("keydown", alPulsar);
-    return () => window.removeEventListener("keydown", alPulsar);
+    window.addEventListener("focus", alVolver);
+    return () => {
+      window.removeEventListener("keydown", alPulsar);
+      window.removeEventListener("focus", alVolver);
+    };
   }, []);
   const inicial = React.useMemo(() => (cuerpo === null ? null : markdownToDoc(cuerpo)), [clave, cuerpo]);
 
