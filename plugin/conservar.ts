@@ -59,6 +59,8 @@ function enBloques(texto: string): Bloques {
 	const huecos: string[] = [];
 	let hueco = "";
 	let bloque = "";
+	// Se mira al empezarlo: mirar el bloque entero en cada línea, en uno de varios megas, tardaba minutos.
+	let esTitulo = false;
 	let valla: string | null = null;
 	const cerrar = () => {
 		// El salto que acaba el bloque es del hueco: así dos bloques iguales lo son también al final del fichero.
@@ -72,13 +74,14 @@ function enBloques(texto: string): Bloques {
 			hueco += linea;
 			continue;
 		}
-		if (!valla && bloque && (ES_TITULO.test(linea) || ES_TITULO.test(bloque) || ES_DE_LISTA.test(linea))) cerrar();
+		if (!valla && bloque && (ES_TITULO.test(linea) || esTitulo || ES_DE_LISTA.test(linea))) cerrar();
 		const marca = /^[ \t>]*(`{3,}|~{3,})/.exec(linea)?.[1];
 		if (marca && !valla) valla = marca;
 		else if (marca && valla && marca[0] === valla[0] && marca.length >= valla.length) valla = null;
 		if (!bloque) {
 			huecos.push(hueco);
 			hueco = "";
+			esTitulo = ES_TITULO.test(linea);
 		}
 		bloque += linea;
 	}

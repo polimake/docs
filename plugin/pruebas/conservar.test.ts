@@ -23,6 +23,13 @@ test('añadir y quitar, al principio, en medio y al final', () => {
 	expect(conLoDelFichero('', '', 'Primero\n')).toBe('Primero\n');
 });
 
+test('un párrafo de muchísimas líneas no se atasca al guardar', () => {
+	const alAbrir = 'Una línea de texto corriente\n'.repeat(30_000);
+	const antes = performance.now();
+	expect(conLoDelFichero(alAbrir, alAbrir, `x${alAbrir}`)).toBe(`x${alAbrir}`);
+	expect(performance.now() - antes).toBeLessThan(3000);
+});
+
 test('se sabe si el editor ha perdido algo', () => {
 	expect(seConserva(ORIGINAL, ALABRIR)).toBe(true);
 	expect(seConserva('1. a\n1. b', '1. a\n2. b\n')).toBe(true);
