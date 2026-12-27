@@ -7,6 +7,8 @@ import { ErrorDelNucleo, type Codigo, type Nucleo } from "./nucleo";
 
 /** Lo que se espera desde el último cambio para guardar solo. */
 export const ESPERA_DEL_GUARDADO = 1200;
+/** Lo que se espera para volver a guardar solo lo que no se ha podido. */
+export const ESPERA_AL_FALLAR = 10_000;
 
 /** Cada cuánto, como mucho, se deja un borrador en el núcleo si hay algo sin guardar. */
 export const ESPERA_DEL_BORRADOR = 3000;
@@ -245,14 +247,14 @@ export class Sesion {
     }
   }
 
-  /** Guarda lo que quede. `false`: hay cambios que no se han podido guardar. */
-  async guardarYa(): Promise<boolean> {
+  /** Guarda lo que quede. `false`: hay cambios que no se han podido guardar. `solo`: nadie lo ha pedido, es otro intento. */
+  async guardarYa(solo = false): Promise<boolean> {
     while (this.guardando) await this.guardando;
-    this.guardando = this.guardar().finally(() => (this.guardando = null));
+    this.guardando = this.guardar(solo).finally(() => (this.guardando = null));
     return this.guardando;
   }
 
-  private async guardar(): Promise<boolean> {
+  private async guardar(solo = false): Promise<boolean> {
     clearTimeout(this.reloj);
     const doc = this.doc;
     if (!doc?.leer) return !doc || !this.hayCambios(doc);
@@ -261,7 +263,8 @@ export class Sesion {
       while (this.hayCambios(doc)) {
         if (this.vista.guardado === "conflicto") return false;
         const markdown = doc.leer();
-        this.pintar({ guardado: "guardando" });
+        // Mientras se reintenta solo, el aviso se queda quieto.
+        if (!solo || this.vista.guardado !== "error") this.pintar({ guardado: "guardando" });
         const bytes = this.aBytes(doc, markdown);
         // Antes de escribir, el núcleo lo deja en el borrador: si falla, ahí se queda.
         doc.hayBorrador = true;
@@ -291,6 +294,8 @@ export class Sesion {
       const conflicto = e instanceof ErrorDelNucleo && e.codigo === "conflicto";
       if (conflicto) doc.revisionDeFuera = e.revision;
       this.pintar({ guardado: conflicto ? "conflicto" : "error", motivo: e instanceof ErrorDelNucleo ? e.codigo : "fallo" });
+      // La red o el disco pueden volver sin que nadie toque nada.
+      if (!conflicto && this.doc === doc) this.reloj = setTimeout(() => void this.guardarYa(true), ESPERA_AL_FALLAR);
       return false;
     }
   }

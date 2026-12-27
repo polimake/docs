@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { crearNucleo } from "../nucleo";
-import { ESPERA_DEL_BORRADOR, ESPERA_DEL_GUARDADO, Sesion } from "../sesion";
+import { ESPERA_AL_FALLAR, ESPERA_DEL_BORRADOR, ESPERA_DEL_GUARDADO, Sesion } from "../sesion";
 import { crearNucleoFalso } from "./nucleo-falso.mjs";
 
 const cerrar: (() => void)[] = [];
@@ -124,6 +124,21 @@ describe("abrir y guardar", () => {
     const orden = m.falso.pedidos.map((p: any) => (p.metodo === "documento.sucio" ? p.datos.sucio : p.metodo)).slice(1);
     expect(orden).toEqual([true, "documento.guardar", true, "documento.guardar"]);
   });
+
+  it("si no se puede guardar, lo vuelve a intentar solo, sin que el aviso parpadee", async () => {
+    const m = montar();
+    m.falso.poner("a", "Hola\n");
+    await m.abrir("a");
+    m.falso.falloAlGuardar = "no_existe";
+    m.escribir("Hola a todos\n");
+    expect(await m.sesion.guardarYa()).toBe(false);
+    m.falso.falloAlGuardar = null;
+    const vistos: string[] = [];
+    m.sesion.suscribir(() => void vistos.push(m.sesion.vista.guardado));
+    await vi.waitFor(() => expect(m.falso.texto("a")).toBe("Hola a todos\n"), ESPERA_AL_FALLAR + 2000);
+    await vi.waitFor(() => expect(m.sesion.vista.guardado).toBe("guardado"));
+    expect(vistos).not.toContain("guardando");
+  }, ESPERA_AL_FALLAR + 5000);
 
   it("si el editor no sabe pasarlo a Markdown, no guarda", async () => {
     const m = montar();
