@@ -18,7 +18,7 @@ vivo (se quitó en studio#492).
 |---|---|
 | `@pm/docs` | `BlockEditor` y todo lo demás |
 | `@pm/docs/headless` | Formato y conversores, sin pintar: `markdownToDoc`, `docToMarkdown`, `htmlToDoc`, `buildMmMediaNode`, `DOC_SCHEMA_VERSION`, `EMPTY_DOC`, `docOf` |
-| `@pm/docs/preview` | `DocPagePreview` (miniatura de la hoja, con su título y toda recta) sin arrastrar el editor |
+| `@pm/docs/preview` | `sanitizeMediaUrl`, sin arrastrar el editor. La miniatura de la hoja es `StudioDocPagePreview`, de `@polimake/ui` |
 
 Se publica en **fuente** (`src/*.ts`): la app lo transpila (`transpilePackages`
 en Next, o Vite tal cual).
@@ -76,7 +76,7 @@ tiene que saber todas las claves de `TEXTOS` (Studio lo comprueba con un test,
 ## Dependencias que pone la app
 
 - `react` y `react-dom` 19, `lucide-react` (peers).
-- **`@polimake/ui`** (polimake/brand: `studio/editor/*` y `studio/previews/*`).
+- **`@polimake/ui`** (polimake/brand: `studio/editor/*`).
   No va en `package.json` porque no está en ningún registro: la app lo tiene
   que resolver (Studio lo declara en la raíz de su workspace; el escritorio,
   por su alias a la brand).
